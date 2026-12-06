@@ -143,9 +143,9 @@
     <div id="track-panel">
         <div id="tp-title">—</div>
         <canvas id="wave"></canvas>
-        <div class="tp-hint">Tap to jump · drag across to loop a section</div>
+        <div class="tp-hint">Tap to jump · ⏮ returns to where you last tapped</div>
         <div class="tp-row">
-            <button class="sbtn" onclick="trackJump('start')" title="Back to loop start / song start">⏮</button>
+            <button class="sbtn" onclick="trackJump('start')" title="Back to where you last tapped the waveform (or loop A / song start)">⏮</button>
             <button class="sbtn" onclick="trackJump(-5)">−5s</button>
             <button class="sbtn" onclick="trackJump(5)">+5s</button>
             <button class="sbtn" onclick="clearLoop()" title="Remove A/B loop">✕ loop</button>
@@ -1680,15 +1680,6 @@ document.addEventListener("DOMContentLoaded", function() {
         document.getElementById('btn-loop-b')?.classList.toggle('on', loopEndMs >= 0);
         document.getElementById('btn-loop-toggle')?.classList.toggle('on', isLoopOn);
     }
-    function setLoopRegion(aSec, bSec, on) {
-        loopStartMs = aSec * 1000;
-        loopEndMs = bSec * 1000;
-        isLoopOn = !!on;
-        updateLoopButtons();
-        syncLoopToEngine();
-        persistTrackPrefs();
-        log(`Loop ${aSec.toFixed(2)}s → ${bSec.toFixed(2)}s ${isLoopOn ? 'ON' : 'off'}`);
-    }
     function clearLoop() {
         loopStartMs = -1; loopEndMs = -1; isLoopOn = false;
         updateLoopButtons();
@@ -2889,6 +2880,7 @@ document.addEventListener("DOMContentLoaded", function() {
             await externalAudio.load(decoded);
             syncLoopToEngine();
             wavePeaks = computePeaks(decoded);
+            cueSec = -1;
             waveDirty = true;
             log(`Backing track ready (${decoded.duration.toFixed(1)} s, engine ${externalAudio.engineLabel}).`);
             updateEngineButton();
@@ -3097,6 +3089,7 @@ document.addEventListener("DOMContentLoaded", function() {
     let waveDirty = true;
     let waveDrag = null;
     let waveRaf = 0;
+    let cueSec = -1;        // return point: last spot tapped on the waveform
     const WAVE_BUCKETS = 4000;
 
     function computePeaks(buf) {
@@ -3138,14 +3131,13 @@ document.addEventListener("DOMContentLoaded", function() {
         const mid = h / 2;
 
         // loop region (or drag preview)
-        let a = loopStartMs / 1000, b = loopEndMs / 1000, on = isLoopOn;
-        if (waveDrag?.moved) { a = Math.min(waveDrag.t0, waveDrag.t1); b = Math.max(waveDrag.t0, waveDrag.t1); on = true; }
+        const a = loopStartMs / 1000, b = loopEndMs / 1000, on = isLoopOn;
         if (a >= 0 && b > a) {
             g.fillStyle = on ? 'rgba(233,69,96,0.22)' : 'rgba(148,163,184,0.12)';
             g.fillRect(xOf(a), 0, xOf(b) - xOf(a), h);
         }
 
-        const cur = externalAudio.currentTime;
+        const cur = waveDrag ? waveDrag.t1 : externalAudio.currentTime;  // scrub preview
         const px = xOf(cur);
         for (let x = 0; x < w; x++) {
             const b0 = Math.floor(x / w * WAVE_BUCKETS), b1 = Math.max(b0 + 1, Math.floor((x + 1) / w * WAVE_BUCKETS));
@@ -3163,6 +3155,15 @@ document.addEventListener("DOMContentLoaded", function() {
         g.fillStyle = '#fbbf24';
         if (loopStartMs >= 0) g.fillRect(xOf(loopStartMs / 1000) - dpr, 0, 2 * dpr, h);
         if (loopEndMs >= 0) g.fillRect(xOf(loopEndMs / 1000) - dpr, 0, 2 * dpr, h);
+        if (cueSec >= 0) {
+            // return point: green line + flag at the top
+            const cx = xOf(cueSec);
+            g.fillStyle = '#22c55e';
+            g.fillRect(cx - dpr, 0, 2 * dpr, h);
+            g.beginPath();
+            g.moveTo(cx, 0); g.lineTo(cx + 10 * dpr, 5 * dpr); g.lineTo(cx, 10 * dpr);
+            g.fill();
+        }
         g.fillStyle = '#fff';
         g.fillRect(px - dpr, 0, 2 * dpr, h);
 
@@ -3190,29 +3191,22 @@ document.addEventListener("DOMContentLoaded", function() {
             cv.addEventListener('pointerdown', (e) => {
                 if (!externalAudio?.hasAudio) return;
                 try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-                waveDrag = { x0: e.clientX, t0: tOf(e), t1: tOf(e), moved: false };
+                waveDrag = { t1: tOf(e) };
+                waveDirty = true;
             });
             cv.addEventListener('pointermove', (e) => {
                 if (!waveDrag) return;
-                if (Math.abs(e.clientX - waveDrag.x0) > 8) waveDrag.moved = true;
-                waveDrag.t1 = tOf(e);
+                waveDrag.t1 = tOf(e);   // scrub: playhead follows the finger
                 waveDirty = true;
             });
             const end = (e, cancel) => {
                 if (!waveDrag) return;
-                const d = waveDrag;
+                const t = waveDrag.t1;
                 waveDrag = null;
                 waveDirty = true;
                 if (cancel) return;
-                if (d.moved) {
-                    const a = Math.min(d.t0, d.t1), b = Math.max(d.t0, d.t1);
-                    if (b - a >= 0.25) {
-                        setLoopRegion(a, b, true);
-                        externalAudio.currentTime = a;
-                    }
-                } else {
-                    externalAudio.currentTime = d.t0;
-                }
+                cueSec = t;                       // remember as return point
+                externalAudio.currentTime = t;
             };
             cv.addEventListener('pointerup', (e) => end(e, false));
             cv.addEventListener('pointercancel', (e) => end(e, true));
@@ -3304,7 +3298,8 @@ document.addEventListener("DOMContentLoaded", function() {
         const p = externalAudio;
         if (!p?.hasAudio) return;
         if (d === 'start') {
-            p.currentTime = (isLoopOn && loopStartMs >= 0) ? loopStartMs / 1000 : 0;
+            p.currentTime = cueSec >= 0 ? cueSec
+                : (isLoopOn && loopStartMs >= 0) ? loopStartMs / 1000 : 0;
         } else {
             p.currentTime = p.currentTime + d;
         }
