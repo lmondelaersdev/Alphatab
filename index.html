@@ -70,6 +70,12 @@
         body.track-only #mixer-row,
         body.track-only .score-only { display: none !important; }
         #tp-title { font-weight: 700; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        #ref-deck { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid #334155; padding-top: 14px; }
+        #ref-title { font-weight: 700; font-size: 0.95rem; }
+        .ref-title-wrap { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        #ref-wave { width: 100%; height: 120px; touch-action: none; border-radius: 8px; background: #111827; cursor: pointer; display: block; }
+        #ref-spd { flex: 1; min-width: 140px; accent-color: var(--accent); }
+        .tp-row .ref-play { background: var(--accent); min-width: 48px; }
         #wave { width: 100%; height: 150px; touch-action: none; border-radius: 8px; background: #111827; cursor: pointer; display: block; }
         .tp-hint { font-size: 0.7rem; color: #64748b; margin-top: -6px; }
         .tp-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -115,7 +121,7 @@
 <div id="startup-screen" class="overlay">
     <button class="btn" id="btn-initialize" style="padding: 15px 30px; font-size: 1.2rem;">BOOT ENGINE</button>
     <div style="margin-top: 12px; font-size: 0.75rem; opacity: 0.6;">Required by Safari to unlock audio</div>
-    <div id="build-tag" style="margin-top: 6px; font-size: 0.7rem; opacity: 0.45;">build 2026-12-06c · 🎧 track mode</div>
+    <div id="build-tag" style="margin-top: 6px; font-size: 0.7rem; opacity: 0.45;">build 2026-12-06d · 🎧 track mode</div>
 </div>
 
 <div id="app">
@@ -175,6 +181,48 @@
             <input type="number" id="tp-bpm" min="30" max="300" step="1" value="100" onchange="setTrackBpm(this.value)" title="Song tempo (BPM) for the 📯 count-in" />
             <span style="font-size:0.75rem;color:#94a3b8;">BPM — toggle with 📯</span>
         </div>
+
+        <button class="sbtn" id="ref-add" onclick="document.getElementById('ref-input').click()" style="align-self:flex-start;font-size:0.85rem;padding:8px 12px;" title="Load the original song (with the solo) below, to transcribe it at slow speed">＋ Add song / solo track</button>
+        <input type="file" id="ref-input" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" style="display:none" />
+
+        <div id="ref-deck" style="display:none">
+            <div class="tp-row" style="justify-content:space-between;">
+                <div class="ref-title-wrap"><span style="color:#94a3b8;font-size:0.75rem;font-weight:700;">SONG / SOLO&nbsp;</span><span id="ref-title">—</span></div>
+                <button class="sbtn" onclick="removeRefDeck()" title="Remove the song track">✕</button>
+            </div>
+            <canvas id="ref-wave" class="wave"></canvas>
+            <div class="tp-row">
+                <button class="sbtn ref-play" id="ref-play" onclick="refPlayToggle()">▶</button>
+                <span class="tp-val" id="ref-time">0:00 / 0:00</span>
+                <button class="sbtn" onclick="refJump('start')" title="Back to where you last tapped (or loop A / start)">⏮</button>
+                <button class="sbtn" onclick="refJump(-2)">−2s</button>
+                <button class="sbtn" onclick="refJump(2)">+2s</button>
+                <button class="sbtn" id="ref-a" onclick="refSetA()">A</button>
+                <button class="sbtn" id="ref-b" onclick="refSetB()">B</button>
+                <button class="sbtn" id="ref-loop" onclick="refToggleLoop()" title="Toggle loop">⟲</button>
+                <button class="sbtn" onclick="refClearLoop()">✕ loop</button>
+            </div>
+            <div class="tp-row">
+                <span class="tp-lbl">SPEED</span>
+                <input type="range" id="ref-spd" class="spd" min="25" max="150" step="1" value="100" oninput="refSetSpeed(this.value / 100)" />
+                <span class="tp-val" id="ref-spd-val">100%</span>
+            </div>
+            <div class="tp-row">
+                <span class="tp-lbl"></span>
+                <button class="sbtn" onclick="refSetSpeed(0.5)">50%</button>
+                <button class="sbtn" onclick="refSetSpeed(0.6)">60%</button>
+                <button class="sbtn" onclick="refSetSpeed(0.75)">75%</button>
+                <button class="sbtn" onclick="refSetSpeed(0.9)">90%</button>
+                <button class="sbtn" onclick="refSetSpeed(1)">100%</button>
+            </div>
+            <div class="tp-row">
+                <span class="tp-lbl">PITCH</span>
+                <button class="sbtn" onclick="refAdjustPitch(-1)">♭ −1</button>
+                <span class="tp-val" id="ref-pitch">0 st</span>
+                <button class="sbtn" onclick="refAdjustPitch(1)">♯ +1</button>
+                <button class="sbtn" onclick="refAdjustPitch(0)">reset</button>
+            </div>
+        </div>
     </div>
     <div id="voicings-popover" role="dialog" aria-hidden="true">
         <div class="vp-head">
@@ -197,6 +245,7 @@
 </div>
 
 <audio id="external-audio" preload="auto" playsinline style="display:none"></audio>
+<audio id="ref-audio" preload="auto" playsinline style="display:none"></audio>
 <div id="align-banner" title="Click to dismiss"></div>
 
 <div id="practice-row">
@@ -1757,6 +1806,7 @@ document.addEventListener("DOMContentLoaded", function() {
         if (b) b.textContent = '…';
         try {
             await externalAudio.setEngine(next);
+            if (refDeck.player) await refDeck.player.setEngine(next);
             if (externalAudio.hasAudio) setStatus('Backing engine: ' + externalAudio.engineLabel, 'ok');
         } catch (e) {
             setStatus('Engine switch failed: ' + e.message, 'err');
@@ -1934,6 +1984,9 @@ document.addEventListener("DOMContentLoaded", function() {
         // and wake the audio context when coming back.
         if (document.visibilityState === 'hidden' && trackOnly && externalAudio && !externalAudio.paused) {
             externalAudio.pause();
+        }
+        if (document.visibilityState === 'hidden' && refDeck.player && !refDeck.player.paused) {
+            refDeck.player.pause();
         }
         if (document.visibilityState === 'visible' && audioCtx && audioCtx.state !== 'running') {
             audioCtx.resume().catch(() => {});
@@ -3183,47 +3236,45 @@ document.addEventListener("DOMContentLoaded", function() {
 
     const fmtTime = (s) => isNaN(s) ? "0:00" : Math.floor(s / 60) + ":" + Math.floor(s % 60).toString().padStart(2, '0');
 
-    function drawWave() {
-        const cv = document.getElementById('wave');
-        if (!cv || !trackOnly) return;
+    // Generic waveform painter, used by both decks.
+    // o = { loopA, loopB, loopOn, cue, scrubT } (seconds; <0 = unset)
+    function paintWave(cv, peaks, player, o) {
+        if (!cv) return null;
         const dpr = window.devicePixelRatio || 1;
         const w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.max(1, Math.round(cv.clientHeight * dpr));
         if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
         const g = cv.getContext('2d');
         g.clearRect(0, 0, w, h);
-        const dur = externalAudio?.duration;
-        if (!wavePeaks || !Number.isFinite(dur) || dur <= 0) return;
+        const dur = player?.duration;
+        if (!peaks || !Number.isFinite(dur) || dur <= 0) return null;
         const xOf = (t) => (t / dur) * w;
         const mid = h / 2;
 
-        // loop region (or drag preview)
-        const a = loopStartMs / 1000, b = loopEndMs / 1000, on = isLoopOn;
-        if (a >= 0 && b > a) {
-            g.fillStyle = on ? 'rgba(233,69,96,0.22)' : 'rgba(148,163,184,0.12)';
-            g.fillRect(xOf(a), 0, xOf(b) - xOf(a), h);
+        if (o.loopA >= 0 && o.loopB > o.loopA) {
+            g.fillStyle = o.loopOn ? 'rgba(233,69,96,0.22)' : 'rgba(148,163,184,0.12)';
+            g.fillRect(xOf(o.loopA), 0, xOf(o.loopB) - xOf(o.loopA), h);
         }
 
-        const cur = waveDrag ? waveDrag.t1 : externalAudio.currentTime;  // scrub preview
+        const cur = (o.scrubT != null && o.scrubT >= 0) ? o.scrubT : player.currentTime;
         const px = xOf(cur);
         for (let x = 0; x < w; x++) {
             const b0 = Math.floor(x / w * WAVE_BUCKETS), b1 = Math.max(b0 + 1, Math.floor((x + 1) / w * WAVE_BUCKETS));
             let lo = 0, hi = 0;
             for (let k = b0; k < b1 && k < WAVE_BUCKETS; k++) {
-                if (wavePeaks[k * 2] < lo) lo = wavePeaks[k * 2];
-                if (wavePeaks[k * 2 + 1] > hi) hi = wavePeaks[k * 2 + 1];
+                if (peaks[k * 2] < lo) lo = peaks[k * 2];
+                if (peaks[k * 2 + 1] > hi) hi = peaks[k * 2 + 1];
             }
             g.fillStyle = x < px ? '#e94560' : '#64748b';
             const y0 = mid - hi * mid * 0.92, y1 = mid - lo * mid * 0.92;
             g.fillRect(x, y0, 1, Math.max(1, y1 - y0));
         }
 
-        // A / B markers + playhead
+        // A / B markers, return point, playhead
         g.fillStyle = '#fbbf24';
-        if (loopStartMs >= 0) g.fillRect(xOf(loopStartMs / 1000) - dpr, 0, 2 * dpr, h);
-        if (loopEndMs >= 0) g.fillRect(xOf(loopEndMs / 1000) - dpr, 0, 2 * dpr, h);
-        if (cueSec >= 0) {
-            // return point: green line + flag at the top
-            const cx = xOf(cueSec);
+        if (o.loopA >= 0) g.fillRect(xOf(o.loopA) - dpr, 0, 2 * dpr, h);
+        if (o.loopB >= 0) g.fillRect(xOf(o.loopB) - dpr, 0, 2 * dpr, h);
+        if (o.cue >= 0) {
+            const cx = xOf(o.cue);
             g.fillStyle = '#22c55e';
             g.fillRect(cx - dpr, 0, 2 * dpr, h);
             g.beginPath();
@@ -3232,54 +3283,62 @@ document.addEventListener("DOMContentLoaded", function() {
         }
         g.fillStyle = '#fff';
         g.fillRect(px - dpr, 0, 2 * dpr, h);
+        return { cur, dur };
+    }
 
-        // footer
+    function drawWave() {
+        if (!trackOnly) return;
+        const r = paintWave(document.getElementById('wave'), wavePeaks, externalAudio, {
+            loopA: loopStartMs / 1000, loopB: loopEndMs / 1000, loopOn: isLoopOn,
+            cue: cueSec, scrubT: waveDrag ? waveDrag.t1 : null,
+        });
+        if (!r) return;
         const timeDisp = document.getElementById('time');
-        if (timeDisp) timeDisp.textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
+        if (timeDisp) timeDisp.textContent = `${fmtTime(r.cur)} / ${fmtTime(r.dur)}`;
         const pfill = document.getElementById('prog-fill');
-        if (pfill) pfill.style.width = (cur / dur * 100) + '%';
+        if (pfill) pfill.style.width = (r.cur / r.dur * 100) + '%';
+    }
+
+    // Tap / scrub on a waveform: the playhead follows the finger, release seeks.
+    function wireWaveTap(cv, getPlayer, onScrub, onSeek) {
+        if (!cv) return;
+        let dragging = false;
+        const tOf = (e) => {
+            const r = cv.getBoundingClientRect();
+            const dur = getPlayer()?.duration || 0;
+            return Math.max(0, Math.min(dur, (e.clientX - r.left) / r.width * dur));
+        };
+        cv.addEventListener('pointerdown', (e) => {
+            if (!getPlayer()?.hasAudio) return;
+            try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+            dragging = true;
+            onScrub(tOf(e));
+        });
+        cv.addEventListener('pointermove', (e) => { if (dragging) onScrub(tOf(e)); });
+        cv.addEventListener('pointerup', (e) => {
+            if (!dragging) return;
+            dragging = false;
+            onSeek(tOf(e));
+        });
+        cv.addEventListener('pointercancel', () => { if (dragging) { dragging = false; onScrub(null); } });
     }
 
     function waveLoop() {
         if (!trackOnly) { waveRaf = 0; return; }
         if (waveDirty || !externalAudio.paused) { waveDirty = false; drawWave(); }
+        if (refDeck.dirty || (refDeck.player && !refDeck.player.paused)) { refDeck.dirty = false; drawRefWave(); }
         waveRaf = requestAnimationFrame(waveLoop);
     }
 
     function wireTrackMode() {
-        const cv = document.getElementById('wave');
-        if (cv) {
-            const tOf = (e) => {
-                const r = cv.getBoundingClientRect();
-                const dur = externalAudio?.duration || 0;
-                return Math.max(0, Math.min(dur, (e.clientX - r.left) / r.width * dur));
-            };
-            cv.addEventListener('pointerdown', (e) => {
-                if (!externalAudio?.hasAudio) return;
-                try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-                waveDrag = { t1: tOf(e) };
-                waveDirty = true;
-            });
-            cv.addEventListener('pointermove', (e) => {
-                if (!waveDrag) return;
-                waveDrag.t1 = tOf(e);   // scrub: playhead follows the finger
-                waveDirty = true;
-            });
-            const end = (e, cancel) => {
-                if (!waveDrag) return;
-                const t = waveDrag.t1;
-                waveDrag = null;
-                waveDirty = true;
-                if (cancel) return;
-                cueSec = t;                       // remember as return point
-                externalAudio.currentTime = t;
-            };
-            cv.addEventListener('pointerup', (e) => end(e, false));
-            cv.addEventListener('pointercancel', (e) => end(e, true));
-        }
-        window.addEventListener('resize', () => { waveDirty = true; });
+        wireWaveTap(document.getElementById('wave'), () => externalAudio,
+            (t) => { waveDrag = t == null ? null : { t1: t }; waveDirty = true; },
+            (t) => { waveDrag = null; waveDirty = true; cueSec = t; externalAudio.currentTime = t; });
+        wireRefDeck();
+        window.addEventListener('resize', () => { waveDirty = true; refDeck.dirty = true; });
 
         externalAudio.addEventListener('play', () => {
+            if (refDeck.player && !refDeck.player.paused) refDeck.player.pause();  // one deck at a time
             if (!trackOnly) return;
             document.getElementById('btn-play').textContent = '⏸';
             acquireWakeLock();
@@ -3372,6 +3431,167 @@ document.addEventListener("DOMContentLoaded", function() {
         waveDirty = true;
     }
     window.trackJump = trackJump;
+
+    // ─────────────────────────────────────────────────────────────────────
+    // DECK 2 — song / solo track for transcribing (independent of deck 1)
+    // ─────────────────────────────────────────────────────────────────────
+    const refDeck = {
+        player: null, peaks: null, key: null, name: '',
+        speed: 1, semi: 0, a: -1, b: -1, loopOn: false, cue: -1,
+        scrubT: null, dirty: true, prefsTimer: 0,
+    };
+
+    function drawRefWave() {
+        if (!trackOnly || !refDeck.player?.hasAudio) return;
+        const r = paintWave(document.getElementById('ref-wave'), refDeck.peaks, refDeck.player, {
+            loopA: refDeck.a, loopB: refDeck.b, loopOn: refDeck.loopOn, cue: refDeck.cue, scrubT: refDeck.scrubT,
+        });
+        if (r) document.getElementById('ref-time').textContent = `${fmtTime(r.cur)} / ${fmtTime(r.dur)}`;
+    }
+
+    function refEnsurePlayer() {
+        if (refDeck.player) return refDeck.player;
+        const p = new BackingPlayer(audioCtx, document.getElementById('ref-audio'));
+        p.engine = externalAudio?.engine || 'live';
+        p.onstatus = (msg, kind) => setStatus('Song track: ' + msg, kind);
+        const btn = () => document.getElementById('ref-play');
+        p.addEventListener('play', () => {
+            if (externalAudio && !externalAudio.paused) externalAudio.pause();  // one deck at a time
+            btn().textContent = '⏸';
+            acquireWakeLock();
+        });
+        const stopped = () => { btn().textContent = '▶'; refDeck.dirty = true; };
+        p.addEventListener('pause', stopped);
+        p.addEventListener('ended', stopped);
+        p.addEventListener('seeked', () => { refDeck.dirty = true; });
+        refDeck.player = p;
+        return p;
+    }
+
+    function refUpdateUi() {
+        const pct = Math.round(refDeck.speed * 100);
+        const rng = document.getElementById('ref-spd');
+        if (rng && +rng.value !== pct) rng.value = pct;
+        document.getElementById('ref-spd-val').textContent = pct + '%';
+        document.getElementById('ref-pitch').textContent = (refDeck.semi > 0 ? '+' : '') + refDeck.semi + ' st';
+        document.getElementById('ref-a').classList.toggle('on', refDeck.a >= 0);
+        document.getElementById('ref-b').classList.toggle('on', refDeck.b >= 0);
+        document.getElementById('ref-loop').classList.toggle('on', refDeck.loopOn);
+        refDeck.dirty = true;
+    }
+
+    function refApply(persist = true) {
+        const p = refDeck.player;
+        if (p) {
+            p.playbackRate = refDeck.speed;
+            p.semitones = refDeck.semi;
+            const on = refDeck.loopOn && refDeck.a >= 0 && refDeck.b > refDeck.a;
+            p.setLoop(on ? refDeck.a : null, on ? refDeck.b : null);
+        }
+        refUpdateUi();
+        if (persist && refDeck.key) {
+            clearTimeout(refDeck.prefsTimer);
+            refDeck.prefsTimer = setTimeout(() => {
+                try {
+                    localStorage.setItem('bt-prefs2:' + refDeck.key, JSON.stringify({
+                        speed: refDeck.speed, semi: refDeck.semi, a: refDeck.a, b: refDeck.b, loop: refDeck.loopOn,
+                    }));
+                } catch (_) {}
+            }, 300);
+        }
+    }
+
+    async function loadRefFile(file) {
+        if (!audioCtx) return;
+        setStatus('Loading song track: ' + file.name + '…');
+        try {
+            const buf = await file.arrayBuffer();
+            const decoded = await audioCtx.decodeAudioData(buf);
+            const p = refEnsurePlayer();
+            refDeck.key = file.name + ':' + file.size;
+            refDeck.name = file.name.replace(/\.[^.]+$/, '');
+            refDeck.speed = 1; refDeck.semi = 0; refDeck.a = -1; refDeck.b = -1; refDeck.loopOn = false; refDeck.cue = -1;
+            try {
+                const saved = JSON.parse(localStorage.getItem('bt-prefs2:' + refDeck.key) || 'null');
+                if (saved) {
+                    refDeck.speed = saved.speed ?? 1; refDeck.semi = saved.semi ?? 0;
+                    refDeck.a = saved.a ?? -1; refDeck.b = saved.b ?? -1; refDeck.loopOn = !!saved.loop;
+                }
+            } catch (_) {}
+            p.playbackRate = refDeck.speed;
+            p.semitones = refDeck.semi;
+            await p.load(decoded);
+            refDeck.peaks = computePeaks(decoded);
+            document.getElementById('ref-title').textContent = refDeck.name;
+            document.getElementById('ref-deck').style.display = '';
+            document.getElementById('ref-add').style.display = 'none';
+            refApply(false);
+            setStatus('Song track loaded: ' + file.name + ' (' + p.engineLabel + ')', 'ok');
+        } catch (e) {
+            setStatus('Song track load failed: ' + e.message, 'err');
+        }
+    }
+
+    function wireRefDeck() {
+        const input = document.getElementById('ref-input');
+        if (input) input.onchange = (e) => {
+            const f = e.target.files[0];
+            input.value = '';
+            if (f) loadRefFile(f);
+        };
+        wireWaveTap(document.getElementById('ref-wave'), () => refDeck.player,
+            (t) => { refDeck.scrubT = t; refDeck.dirty = true; },
+            (t) => { refDeck.scrubT = null; refDeck.cue = t; refDeck.player.currentTime = t; refDeck.dirty = true; });
+    }
+
+    async function refPlayToggle() {
+        const p = refDeck.player;
+        if (!p?.hasAudio) return;
+        if (audioCtx.state !== 'running') audioCtx.resume();
+        if (!p.paused) { p.pause(); return; }
+        try { await p.play(); } catch (e) { log('song track play() rejected: ' + e.message); }
+    }
+    function refJump(d) {
+        const p = refDeck.player;
+        if (!p?.hasAudio) return;
+        if (d === 'start') p.currentTime = refDeck.cue >= 0 ? refDeck.cue : (refDeck.loopOn && refDeck.a >= 0 ? refDeck.a : 0);
+        else p.currentTime = p.currentTime + d;
+        refDeck.dirty = true;
+    }
+    function refSetSpeed(v) {
+        refDeck.speed = Math.min(1.5, Math.max(0.25, Math.round((+v || 1) * 100) / 100));
+        refApply();
+    }
+    function refAdjustPitch(d) {
+        refDeck.semi = d === 0 ? 0 : Math.max(-12, Math.min(12, refDeck.semi + d));
+        refApply();
+    }
+    function refSetA() {
+        if (!refDeck.player?.hasAudio) return;
+        refDeck.a = refDeck.player.currentTime;
+        if (refDeck.b >= 0 && refDeck.b <= refDeck.a) { refDeck.b = -1; refDeck.loopOn = false; }
+        refApply();
+    }
+    function refSetB() {
+        if (!refDeck.player?.hasAudio) return;
+        refDeck.b = refDeck.player.currentTime;
+        if (refDeck.a >= 0 && refDeck.b > refDeck.a) refDeck.loopOn = true;
+        refApply();
+    }
+    function refToggleLoop() {
+        if (refDeck.a < 0 || refDeck.b <= refDeck.a) { setStatus('Song track: set A and B first.'); return; }
+        refDeck.loopOn = !refDeck.loopOn;
+        refApply();
+    }
+    function refClearLoop() { refDeck.a = -1; refDeck.b = -1; refDeck.loopOn = false; refApply(); }
+    function removeRefDeck() {
+        try { refDeck.player?.unload(); } catch (_) {}
+        refDeck.peaks = null; refDeck.key = null;
+        document.getElementById('ref-deck').style.display = 'none';
+        document.getElementById('ref-add').style.display = '';
+    }
+    Object.assign(window, { refPlayToggle, refJump, refSetSpeed, refAdjustPitch, refSetA, refSetB,
+                            refToggleLoop, refClearLoop, removeRefDeck });
 
     // ─────────────────────────────────────────────────────────────────────
     // PLAY BUTTON
