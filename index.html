@@ -115,6 +115,7 @@
 <div id="startup-screen" class="overlay">
     <button class="btn" id="btn-initialize" style="padding: 15px 30px; font-size: 1.2rem;">BOOT ENGINE</button>
     <div style="margin-top: 12px; font-size: 0.75rem; opacity: 0.6;">Required by Safari to unlock audio</div>
+    <div id="build-tag" style="margin-top: 6px; font-size: 0.7rem; opacity: 0.45;">build 2026-12-06b · 🎧 track mode</div>
 </div>
 
 <div id="app">
@@ -2493,10 +2494,10 @@ document.addEventListener("DOMContentLoaded", function() {
             const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
             const off = new OAC(2, len, sr);
             const node = await withTimeout(Stretch(off), 15000, 'offline stretch start');
-            await node.configure(Object.assign({}, STRETCH_CFG.live, { splitComputation: false }));
+            await withTimeout(node.configure(Object.assign({}, STRETCH_CFG.live, { splitComputation: false })), 5000, 'offline configure');
             node.connect(off.destination);
-            await node.addBuffers(bufferChannels(buf));
-            await node.schedule({ active: true, input: 0, rate, semitones: semi });
+            await withTimeout(node.addBuffers(bufferChannels(buf)), 15000, 'offline load');
+            await withTimeout(node.schedule({ active: true, input: 0, rate, semitones: semi }), 5000, 'offline schedule');
             const out = await off.startRendering();
             return { buffer: out, rate, semi, src: buf };
         }
@@ -2527,14 +2528,22 @@ document.addEventListener("DOMContentLoaded", function() {
         async _ensureNode(cfgName) {
             if (!this.ctx.audioWorklet) throw new Error('AudioWorklet not supported');
             if (!this.node) {
-                const Stretch = await withTimeout(loadStretchLib(), 20000, 'stretch library');
-                this.node = await withTimeout(Stretch(this.ctx), 15000, 'stretch start');
+                log('[stretch] loading library…');
+                const Stretch = await withTimeout(loadStretchLib(), 15000, 'stretch library');
+                log('[stretch] starting worklet…');
+                this.node = await withTimeout(Stretch(this.ctx), 8000, 'stretch start');
                 this.node.connect(this.liveGain);
             }
             if (this.nodeCfg !== cfgName) {
-                await this.node.configure(STRETCH_CFG[cfgName]);
+                await withTimeout(this.node.configure(STRETCH_CFG[cfgName]), 5000, 'stretch configure');
                 this.nodeCfg = cfgName;
             }
+        }
+
+        _dropNode() {
+            try { this.node?.disconnect(); } catch (_) {}
+            this.node = null;
+            this.nodeCfg = null;
         }
 
         async _setup() {
@@ -2549,14 +2558,20 @@ document.addEventListener("DOMContentLoaded", function() {
                     eng = 'lite';
                 }
             }
+            if ((eng === 'live' || eng === 'lite') && this.stretchBroken) eng = 'native';
             if (eng === 'live' || eng === 'lite') {
                 try {
                     await this._ensureNode(eng);
-                    await this.node.dropBuffers();
-                    await this.node.addBuffers(bufferChannels(this.buffer));
+                    await withTimeout(this.node.dropBuffers(), 5000, 'stretch reset');
+                    log('[stretch] sending audio to worklet…');
+                    await withTimeout(this.node.addBuffers(bufferChannels(this.buffer)), 15000, 'stretch load');
                     this._rate = this._wantRate;
+                    log('[stretch] ready (' + eng + ')');
                 } catch (e) {
-                    this._status('HQ stretch unavailable (' + e.message + ') — using basic browser playback.', 'err');
+                    log('[stretch] failed: ' + e.message);
+                    this._dropNode();
+                    this.stretchBroken = true;   // don't make every load wait again
+                    this._status('HQ stretch unavailable on this device (' + e.message + ') — using basic browser playback.', 'err');
                     eng = 'native';
                 }
             }
@@ -2735,7 +2750,7 @@ document.addEventListener("DOMContentLoaded", function() {
     if (btnInit) {
         btnInit.onclick = async function () {
             this.disabled = true;
-            log("Boot gesture received.");
+            log("Boot gesture received. " + (document.getElementById('build-tag')?.textContent || ''));
 
             const mediaEl = document.getElementById('external-audio');
             // iOS: Web Audio is silenced by the ring/silent switch unless the
