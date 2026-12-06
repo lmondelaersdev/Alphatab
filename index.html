@@ -115,7 +115,7 @@
 <div id="startup-screen" class="overlay">
     <button class="btn" id="btn-initialize" style="padding: 15px 30px; font-size: 1.2rem;">BOOT ENGINE</button>
     <div style="margin-top: 12px; font-size: 0.75rem; opacity: 0.6;">Required by Safari to unlock audio</div>
-    <div id="build-tag" style="margin-top: 6px; font-size: 0.7rem; opacity: 0.45;">build 2026-12-06b · 🎧 track mode</div>
+    <div id="build-tag" style="margin-top: 6px; font-size: 0.7rem; opacity: 0.45;">build 2026-12-06c · 🎧 track mode</div>
 </div>
 
 <div id="app">
@@ -1929,6 +1929,15 @@ document.addEventListener("DOMContentLoaded", function() {
         if (document.visibilityState === 'visible' && api?.playerState === 1) {
             acquireWakeLock();
         }
+        // iPadOS freezes web audio in background tabs: pause cleanly when
+        // leaving so the player never thinks it's playing while silent,
+        // and wake the audio context when coming back.
+        if (document.visibilityState === 'hidden' && trackOnly && externalAudio && !externalAudio.paused) {
+            externalAudio.pause();
+        }
+        if (document.visibilityState === 'visible' && audioCtx && audioCtx.state !== 'running') {
+            audioCtx.resume().catch(() => {});
+        }
     });
 
     function syncStorageKey() {
@@ -2360,14 +2369,25 @@ document.addEventListener("DOMContentLoaded", function() {
         // ── transport ──────────────────────────────────────────────────
         async play() {
             if (!this.buffer) return;
-            if (this.ctx.state !== 'running') { try { await this.ctx.resume(); } catch (_) {} }
+            if (this.ctx.state !== 'running') {
+                log('[player] audio context is ' + this.ctx.state + ' — resuming');
+                try { await withTimeout(this.ctx.resume(), 2000, 'audio resume'); } catch (e) { log('[player] ' + e.message); }
+            }
             if (this.active === 'native') return this.el.play();
             if (!this._paused) return;
+            if (this.ctx.state !== 'running') {
+                // iPadOS suspends web audio after switching tabs/apps; don't
+                // pretend to play with a frozen clock.
+                this._status('iPad paused the audio — tap ▶ again (if it stays silent, reload the page).', 'err');
+                return;
+            }
             if (this.active === 'render' && !this.rendered) await this._rerender();
             let t = this.currentTime;
             if (!this.loopOn && t >= this.duration - 0.05) t = 0;
             this._reanchor(t);
             this._paused = false;
+            this._playStarted = performance.now();
+            this._lastBeat = performance.now();
             this._startEngine(false);
             this._startTick();
             this._emit('play');
@@ -2420,6 +2440,7 @@ document.addEventListener("DOMContentLoaded", function() {
             this._stopTick();
             this._tick = setInterval(() => {
                 if (this._paused) return;
+                if (this._watchdog()) return;
                 const raw = this._rawPos();
                 if (this.loopOn) {
                     if (raw >= this.loopB) this._reanchor(this._wrap(raw));  // keep clock bounded
@@ -2436,6 +2457,48 @@ document.addEventListener("DOMContentLoaded", function() {
             }, 100);
         }
         _stopTick() { clearInterval(this._tick); this._tick = 0; }
+
+        // Detects "playing but silent": the audio context got suspended by
+        // the OS, or the stretch worklet stopped answering. Returns true if
+        // it took over.
+        _watchdog() {
+            if (this.ctx.state !== 'running') {
+                log('[player] audio context ' + this.ctx.state + ' while playing');
+                this.pause();
+                this._status('iPad paused the audio — tap ▶ to continue.', 'err');
+                return true;
+            }
+            if ((this.active === 'live' || this.active === 'lite') && !this._recovering) {
+                const now = performance.now();
+                if (now - this._playStarted > 2500 && now - this._lastBeat > 2500) {
+                    this._recover();
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        async _recover() {
+            this._recovering = true;
+            const pos = this.currentTime;
+            log('[player] stretch engine silent — restarting it at ' + pos.toFixed(2) + 's');
+            this._status('Audio engine stalled — restarting…');
+            this._paused = true;
+            this._stopTick();
+            this._dropNode();
+            try {
+                this._reanchor(pos);
+                await this._setup();   // fresh worklet (or basic playback if it fails again)
+                this._reanchor(pos);
+                await this.play();
+                this._status('Audio engine restarted.', 'ok');
+            } catch (e) {
+                this._status('Could not restart audio: ' + e.message + ' — reload the page.', 'err');
+                this._emit('pause');
+            } finally {
+                this._recovering = false;
+            }
+        }
 
         // ── render engine (AudioBufferSourceNode on a pre-stretched buffer) ──
         _applySrcLoop(src, r) {
@@ -2524,6 +2587,9 @@ document.addEventListener("DOMContentLoaded", function() {
                 log('[stretch] starting worklet…');
                 this.node = await withTimeout(Stretch(this.ctx), 8000, 'stretch start');
                 this.node.connect(this.liveGain);
+                // Heartbeat: the worklet reports its position ~10×/s while playing.
+                this._lastBeat = performance.now();
+                this.node.setUpdateInterval(0.1, () => { this._lastBeat = performance.now(); });
             }
             if (this.nodeCfg !== cfgName) {
                 await withTimeout(this.node.configure(STRETCH_CFG[cfgName]), 5000, 'stretch configure');
