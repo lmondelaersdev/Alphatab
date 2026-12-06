@@ -60,6 +60,24 @@
         .mixer-track .m-btn.on { background: #ef4444; color: white; }
         .mixer-track .s-btn.on { background: #22c55e; color: white; }
         #practice-row .sep { color: #475569; font-weight: bold; margin: 0 2px; }
+
+        /* Backing-track-only practice mode (no tab / sheet) */
+        #track-panel { display: none; flex: 1 1 0; min-height: 0; flex-direction: column; gap: 12px; padding: 14px; background: var(--bg); overflow-y: auto; }
+        body.track-only #track-panel { display: flex; }
+        body.track-only #main,
+        body.track-only #key-strip,
+        body.track-only #fretboard-wrapper,
+        body.track-only #mixer-row,
+        body.track-only .score-only { display: none !important; }
+        #tp-title { font-weight: 700; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        #wave { width: 100%; height: 150px; touch-action: none; border-radius: 8px; background: #111827; cursor: pointer; display: block; }
+        .tp-hint { font-size: 0.7rem; color: #64748b; margin-top: -6px; }
+        .tp-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .tp-row .sbtn { font-size: 0.85rem; padding: 8px 12px; }
+        .tp-lbl { color: #94a3b8; font-size: 0.75rem; font-weight: 700; min-width: 64px; }
+        #spd-range { flex: 1; min-width: 140px; accent-color: var(--accent); }
+        .tp-val { font-family: monospace; font-size: 0.9rem; min-width: 48px; text-align: center; }
+        #tp-bpm { width: 64px; background: #1e293b; color: var(--text); border: 1px solid #334155; border-radius: 4px; padding: 6px; font-size: 0.85rem; }
         #practice-row select { background: #334155; color: white; border: none; padding: 6px 8px; border-radius: 4px; font-size: 0.7rem; max-width: 110px; }
         #speed-display { font-family: monospace; min-width: 44px; text-align: center; color: var(--accent); font-weight: bold; display: inline-block; }
 
@@ -110,16 +128,53 @@
         <button class="tgl"    id="tgl-log" title="Debug log" onclick="togglePanel('debug-container', this)">📋</button>
         <button class="btn" style="padding: 6px 10px; font-size: 0.85rem;" onclick="document.getElementById('file-input').click()" title="Load score (.gp, .gpx, .xml, .pdf)">📁</button>
         <button class="btn" id="btn-upload-mp3" style="padding: 6px 10px; font-size: 0.85rem; background:#334155;" onclick="document.getElementById('mp3-input').click()" title="Upload backing track (MP3/WAV/OGG)">🎵</button>
+        <button class="tgl" id="btn-track" title="Backing-track-only practice mode (no tab / sheet)" onclick="toggleTrackOnly()">🎧</button>
         <button class="tgl" id="btn-align" title="Align current score with current MP3 (DTW)" onclick="alignCurrentScoreWithMp3()">🎼</button>
         <button class="tgl on" id="btn-surf" title="Tremolo + spring reverb (surf chain)" onclick="toggleSurf()">🌊</button>
         <button class="btn" style="padding: 6px 10px; font-size: 0.85rem; background:#475569;" onclick="document.getElementById('sf2-input').click()" title="Load a real-guitar SoundFont (.sf2 / .sf3) — e.g. a Stratocaster sampleset from soundfonts4u">🎚</button>
         <button class="btn" style="padding: 6px 10px; font-size: 0.85rem; background:#475569;" onclick="resetSoundFont()" title="Reset to the default Sonivox SoundFont">↺</button>
         <input type="file" id="file-input" style="display:none" />
         <input type="file" id="sf2-input" accept=".sf2,.sf3" style="display:none" />
-        <input type="file" id="mp3-input" style="display:none" />
+        <input type="file" id="mp3-input" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" style="display:none" />
     </div>
     <div id="key-strip" title="Detected song key + Roman-numeral of the current chord">—</div>
     <div id="main"><div id="at-element"></div></div>
+    <div id="track-panel">
+        <div id="tp-title">—</div>
+        <canvas id="wave"></canvas>
+        <div class="tp-hint">Tap to jump · drag across to loop a section</div>
+        <div class="tp-row">
+            <button class="sbtn" onclick="trackJump('start')" title="Back to loop start / song start">⏮</button>
+            <button class="sbtn" onclick="trackJump(-5)">−5s</button>
+            <button class="sbtn" onclick="trackJump(5)">+5s</button>
+            <button class="sbtn" onclick="clearLoop()" title="Remove A/B loop">✕ loop</button>
+        </div>
+        <div class="tp-row">
+            <span class="tp-lbl">SPEED</span>
+            <input type="range" id="spd-range" min="25" max="150" step="1" value="100" oninput="setSpeed(this.value / 100)" />
+            <span class="tp-val" id="spd-val">100%</span>
+        </div>
+        <div class="tp-row">
+            <span class="tp-lbl"></span>
+            <button class="sbtn" onclick="setSpeed(0.5)">50%</button>
+            <button class="sbtn" onclick="setSpeed(0.6)">60%</button>
+            <button class="sbtn" onclick="setSpeed(0.75)">75%</button>
+            <button class="sbtn" onclick="setSpeed(0.9)">90%</button>
+            <button class="sbtn" onclick="setSpeed(1)">100%</button>
+        </div>
+        <div class="tp-row">
+            <span class="tp-lbl">PITCH</span>
+            <button class="sbtn" onclick="adjustPitch(-1)">♭ −1</button>
+            <span class="tp-val pitch-display">0 st</span>
+            <button class="sbtn" onclick="adjustPitch(1)">♯ +1</button>
+            <button class="sbtn" onclick="setPitch(0)">reset</button>
+        </div>
+        <div class="tp-row">
+            <span class="tp-lbl">COUNT-IN</span>
+            <input type="number" id="tp-bpm" min="30" max="300" step="1" value="100" onchange="setTrackBpm(this.value)" title="Song tempo (BPM) for the 📯 count-in" />
+            <span style="font-size:0.75rem;color:#94a3b8;">BPM — toggle with 📯</span>
+        </div>
+    </div>
     <div id="voicings-popover" role="dialog" aria-hidden="true">
         <div class="vp-head">
             <span id="vp-title">—</span>
@@ -152,11 +207,17 @@
     <span id="speed-display">1.00×</span>
     <button class="sbtn" onclick="adjustSpeed(0.05)">+</button>
     <span class="sep">|</span>
-    <select id="track-select"><option value="-1">All tracks</option></select>
-    <button class="sbtn" id="btn-countin" title="Count-in before play" onclick="toggleCountIn()">📯</button>
-    <button class="sbtn" onclick="adjustZoom(-0.1)">−🔍</button>
-    <button class="sbtn" onclick="adjustZoom(0.1)">+🔍</button>
+    <button class="sbtn" onclick="adjustPitch(-1)" title="Transpose backing track down a semitone">♭</button>
+    <span class="pitch-display" title="Backing-track pitch shift (semitones)">0 st</span>
+    <button class="sbtn" onclick="adjustPitch(1)" title="Transpose backing track up a semitone">♯</button>
+    <button class="sbtn" id="btn-engine" onclick="cycleEngine()" title="Backing-track stretch engine: ⚡HQ (best sound) → ⚡Lite (less CPU) → 💾Render (pre-renders the slowed track; use if Live crackles on an older device)">⚡HQ</button>
     <span class="sep">|</span>
+    <select id="track-select" class="score-only"><option value="-1">All tracks</option></select>
+    <button class="sbtn" id="btn-countin" title="Count-in before play" onclick="toggleCountIn()">📯</button>
+    <button class="sbtn score-only" onclick="adjustZoom(-0.1)">−🔍</button>
+    <button class="sbtn score-only" onclick="adjustZoom(0.1)">+🔍</button>
+    <span class="sep score-only">|</span>
+    <span class="score-only" style="display:contents">
     <button class="sbtn" id="btn-theory" title="Cycle overlay: off → arpeggio (chord tones) → scale (chord tones + parent scale)" onclick="toggleTheory()" style="color:#fbbf24;">🎓 THEORY</button>
     <select id="scale-flavour" title="Scale family used in SCALE mode" onchange="setScaleFlavour(this.value)" style="background:#1e293b;color:#fbbf24;border:1px solid #334155;border-radius:4px;padding:3px 4px;font-size:0.75rem;">
         <option value="natural">Natural</option>
@@ -181,6 +242,8 @@
     <button class="sbtn" id="btn-related" title="Overlay the related chord (V7→dim7 substitution, minor↔relative major) as a pink stroke" onclick="toggleRelated()" style="color:#ec4899;">🔗 REL</button>
     <button class="sbtn" id="btn-notes" title="Show note names on every fret instead of interval labels" onclick="toggleNoteNames()" style="color:#a3e635;">🔤 NOTES</button>
     <span class="sep">|</span>
+    </span>
+    <span class="score-only" style="display:contents">
     <span style="color: #94a3b8; font-weight: bold;">SYNC</span>
     <button class="sbtn" onclick="adjustSync(-1000)">−1s</button>
     <button class="sbtn" onclick="adjustSync(-100)">−100</button>
@@ -191,6 +254,7 @@
     <button class="sbtn" onclick="adjustSync(10)">+10</button>
     <button class="sbtn" onclick="adjustSync(100)">+100</button>
     <button class="sbtn" onclick="adjustSync(1000)">+1s</button>
+    </span>
 </div>
 
 <div id="mixer-row" style="display:none;"></div>
@@ -221,7 +285,6 @@ document.addEventListener("DOMContentLoaded", function() {
 
     let api, audioCtx;
     let externalAudio;
-    let currentWavUrl = null;
     let positionTimer = 0;
     let externalHandlerAttached = false;
     let externalMode = false;
@@ -248,6 +311,11 @@ document.addEventListener("DOMContentLoaded", function() {
     let isLoopOn = false;
     let isCountInOn = false;
     let currentSpeed = 1.0;
+    let currentSemi = 0;        // backing-track pitch shift (semitones)
+    let trackOnly = false;      // backing-track-only practice mode (no tab)
+    let wantTrackOnly = false;  // 🎧 pressed → next audio upload opens track mode
+    let keepTrackForScore = false; // keep track-mode audio when a score is loaded
+    let trackBpm = 100;         // count-in tempo in track mode
     let currentZoom = 1.0;
     let currentTrackIdx = -1;   
 
@@ -1599,34 +1667,153 @@ document.addEventListener("DOMContentLoaded", function() {
     // ─────────────────────────────────────────────────────────────────────
     // PRACTICE TOOLS 
     // ─────────────────────────────────────────────────────────────────────
+    // Loop points are in backing-track seconds (ms). The engine loops the
+    // region itself, sample-accurately and without a gap.
+    function syncLoopToEngine() {
+        const on = isLoopOn && loopStartMs >= 0 && loopEndMs > loopStartMs;
+        externalAudio?.setLoop?.(on ? loopStartMs / 1000 : null, on ? loopEndMs / 1000 : null);
+        waveDirty = true;
+    }
+    function updateLoopButtons() {
+        document.getElementById('btn-loop-a')?.classList.toggle('on', loopStartMs >= 0);
+        document.getElementById('btn-loop-b')?.classList.toggle('on', loopEndMs >= 0);
+        document.getElementById('btn-loop-toggle')?.classList.toggle('on', isLoopOn);
+    }
+    function setLoopRegion(aSec, bSec, on) {
+        loopStartMs = aSec * 1000;
+        loopEndMs = bSec * 1000;
+        isLoopOn = !!on;
+        updateLoopButtons();
+        syncLoopToEngine();
+        persistTrackPrefs();
+        log(`Loop ${aSec.toFixed(2)}s → ${bSec.toFixed(2)}s ${isLoopOn ? 'ON' : 'off'}`);
+    }
+    function clearLoop() {
+        loopStartMs = -1; loopEndMs = -1; isLoopOn = false;
+        updateLoopButtons();
+        syncLoopToEngine();
+        persistTrackPrefs();
+    }
     function setLoopA() {
         if (!externalAudio) return;
         loopStartMs = externalAudio.currentTime * 1000;
-        document.getElementById('btn-loop-a').classList.add('on');
+        if (loopEndMs >= 0 && loopEndMs <= loopStartMs) { loopEndMs = -1; isLoopOn = false; }
+        updateLoopButtons();
+        syncLoopToEngine();
+        persistTrackPrefs();
         log("Loop A @ " + (loopStartMs/1000).toFixed(2) + "s");
     }
     function setLoopB() {
         if (!externalAudio) return;
         loopEndMs = externalAudio.currentTime * 1000;
-        document.getElementById('btn-loop-b').classList.add('on');
+        // Setting B after A switches the loop on — the common practice flow.
+        if (loopStartMs >= 0 && loopEndMs > loopStartMs) isLoopOn = true;
+        updateLoopButtons();
+        syncLoopToEngine();
+        persistTrackPrefs();
         log("Loop B @ " + (loopEndMs/1000).toFixed(2) + "s");
     }
     function toggleLoop() {
         if (loopStartMs < 0 || loopEndMs <= loopStartMs) { log("Loop needs A and B set, with B > A"); return; }
         isLoopOn = !isLoopOn;
-        document.getElementById('btn-loop-toggle').classList.toggle('on', isLoopOn);
+        updateLoopButtons();
+        syncLoopToEngine();
+        persistTrackPrefs();
         log("Loop " + (isLoopOn ? "ON" : "OFF"));
     }
     window.setLoopA = setLoopA; window.setLoopB = setLoopB; window.toggleLoop = toggleLoop;
+    window.clearLoop = clearLoop;
 
-    function adjustSpeed(delta) {
-        currentSpeed = Math.min(1.5, Math.max(0.5, +(currentSpeed + delta).toFixed(2)));
+    function setSpeed(v, persist = true) {
+        currentSpeed = Math.min(1.5, Math.max(0.25, Math.round((+v || 1) * 100) / 100));
         if (api) api.playbackSpeed = currentSpeed;
         if (externalAudio) externalAudio.playbackRate = currentSpeed;
         const disp = document.getElementById('speed-display');
         if(disp) disp.textContent = currentSpeed.toFixed(2) + '×';
+        const pct = Math.round(currentSpeed * 100);
+        const rng = document.getElementById('spd-range');
+        if (rng && +rng.value !== pct) rng.value = pct;
+        const val = document.getElementById('spd-val');
+        if (val) val.textContent = pct + '%';
+        if (persist) persistTrackPrefs();
     }
+    function adjustSpeed(delta) { setSpeed(currentSpeed + delta); }
     window.adjustSpeed = adjustSpeed;
+    window.setSpeed = setSpeed;
+
+    function setPitch(semi, persist = true) {
+        currentSemi = Math.max(-12, Math.min(12, Math.round(+semi || 0)));
+        if (externalAudio) externalAudio.semitones = currentSemi;
+        const txt = (currentSemi > 0 ? '+' : '') + currentSemi + ' st';
+        document.querySelectorAll('.pitch-display').forEach(el => { el.textContent = txt; });
+        if (persist) persistTrackPrefs();
+    }
+    function adjustPitch(d) { setPitch(currentSemi + d); }
+    window.setPitch = setPitch; window.adjustPitch = adjustPitch;
+
+    function updateEngineButton() {
+        const b = document.getElementById('btn-engine');
+        if (b && externalAudio?.engineLabel) b.textContent = externalAudio.engineLabel;
+    }
+    async function cycleEngine() {
+        if (!externalAudio) return;
+        const order = ['live', 'lite', 'render'];
+        const cur = order.indexOf(externalAudio.active || externalAudio.engine);
+        const next = order[(cur + 1) % order.length];
+        try { localStorage.setItem('bt-engine', next); } catch (_) {}
+        const b = document.getElementById('btn-engine');
+        if (b) b.textContent = '…';
+        try {
+            await externalAudio.setEngine(next);
+            if (externalAudio.hasAudio) setStatus('Backing engine: ' + externalAudio.engineLabel, 'ok');
+        } catch (e) {
+            setStatus('Engine switch failed: ' + e.message, 'err');
+        }
+        updateEngineButton();
+    }
+    window.cycleEngine = cycleEngine;
+
+    // Per-song practice settings (speed, pitch, loop, count-in tempo),
+    // keyed by the uploaded audio file.
+    let prefsTimer = 0;
+    function trackPrefsKey() { return uploadedMp3Key ? 'bt-prefs:' + uploadedMp3Key : null; }
+    function persistTrackPrefs() {
+        const key = trackPrefsKey();
+        if (!key) return;
+        clearTimeout(prefsTimer);
+        prefsTimer = setTimeout(() => {
+            try {
+                localStorage.setItem(key, JSON.stringify({
+                    speed: currentSpeed, semi: currentSemi,
+                    a: loopStartMs, b: loopEndMs, loop: isLoopOn, bpm: trackBpm,
+                }));
+            } catch (_) {}
+        }, 300);
+    }
+    function restoreTrackPrefs() {
+        const key = trackPrefsKey();
+        if (!key) return false;
+        try {
+            const p = JSON.parse(localStorage.getItem(key) || 'null');
+            if (!p) return false;
+            setSpeed(p.speed ?? 1, false);
+            setPitch(p.semi ?? 0, false);
+            if (p.bpm) setTrackBpm(p.bpm, false);
+            loopStartMs = p.a ?? -1; loopEndMs = p.b ?? -1; isLoopOn = !!p.loop;
+            updateLoopButtons();
+            syncLoopToEngine();
+            log('Restored practice settings for this track.');
+            return true;
+        } catch (_) { return false; }
+    }
+
+    function setTrackBpm(v, persist = true) {
+        trackBpm = Math.max(30, Math.min(300, Math.round(+v || 100)));
+        const el = document.getElementById('tp-bpm');
+        if (el && +el.value !== trackBpm) el.value = trackBpm;
+        if (persist) persistTrackPrefs();
+    }
+    window.setTrackBpm = setTrackBpm;
 
     function adjustZoom(delta) {
         currentZoom = Math.min(2.0, Math.max(0.5, +(currentZoom + delta).toFixed(2)));
@@ -1655,6 +1842,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
     async function startPlayback() {
         if (audioCtx.state !== 'running') audioCtx.resume();
+        if (trackOnly) return toggleTrackPlayback();
         if (api?.playerState === 1) { api.playPause(); return; }
         if (!isCountInOn) { api.playPause(); return; }
 
@@ -1937,6 +2125,7 @@ document.addEventListener("DOMContentLoaded", function() {
             if (!data.score_xml) { setStatus('No MusicXML returned by OMR.', 'err'); return; }
             setStatus(`OMR+DTW ok: ${data.bars.length} bars, ${data.warp_path.length} warp pts, ${data.score_xml.length}B xml. Loading score…`);
 
+            if (trackOnly) exitTrackOnly();
             const loaded = waitForScoreLoaded();
             scoreFileKey = pdfFile.name + ':' + pdfFile.size;
             lastScoreFile = pdfFile;
@@ -1979,6 +2168,460 @@ document.addEventListener("DOMContentLoaded", function() {
         }
     }
     window.alignCurrentScoreWithMp3 = alignCurrentScoreWithMp3;
+
+    // ─────────────────────────────────────────────────────────────────────
+    // BACKING PLAYER — high-quality slow-down (Signalsmith Stretch)
+    // ─────────────────────────────────────────────────────────────────────
+    // Drop-in stand-in for the <audio> element: it exposes currentTime,
+    // duration, paused, play(), pause(), playbackRate, volume and the usual
+    // media events, so the alphaTab bridge, loop and alignment code keep
+    // working unchanged. The browser's own playbackRate stretcher (esp. on
+    // Safari) crackles and warbles when slowed; this uses a WASM
+    // phase-vocoder instead: pitch stays put, transients stay clean.
+    //
+    // Engines:
+    //   live   — AudioWorklet, best quality, speed/pitch change instantly
+    //   lite   — same, lighter analysis (less CPU)
+    //   render — whole track pre-rendered offline at the chosen speed and
+    //            played from memory: near-zero CPU while playing
+    //   native — <audio>.playbackRate fallback if the worklet is unavailable
+    const STRETCH_URL = 'https://cdn.jsdelivr.net/npm/signalsmith-stretch@1.3.2/SignalsmithStretch.js';
+    const STRETCH_CFG = {
+        live: { blockMs: 120, intervalMs: 30, splitComputation: true },
+        lite: { blockMs: 100, intervalMs: 40, splitComputation: true },
+    };
+    const ENGINE_LABEL = { live: '⚡HQ', lite: '⚡Lite', render: '💾Render', native: '🔈Basic' };
+    let stretchLibPromise = null;
+
+    function loadStretchLib() {
+        if (typeof window.SignalsmithStretch === 'function') return Promise.resolve(window.SignalsmithStretch);
+        if (!stretchLibPromise) {
+            stretchLibPromise = new Promise((res, rej) => {
+                const s = document.createElement('script');
+                s.src = STRETCH_URL;
+                s.crossOrigin = 'anonymous';
+                s.onload = () => typeof window.SignalsmithStretch === 'function'
+                    ? res(window.SignalsmithStretch)
+                    : rej(new Error('stretch library missing'));
+                s.onerror = () => { stretchLibPromise = null; rej(new Error('stretch library failed to load')); };
+                document.head.appendChild(s);
+            });
+        }
+        return stretchLibPromise;
+    }
+
+    function withTimeout(p, ms, what) {
+        return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(what + ' timed out')), ms))]);
+    }
+
+    // The surf patch reroutes ctx.destination into the guitar FX chain.
+    // The backing track must bypass it, so read the real destination
+    // from the prototype getter.
+    function realDestination(ctx) {
+        for (let p = Object.getPrototypeOf(ctx); p; p = Object.getPrototypeOf(p)) {
+            const d = Object.getOwnPropertyDescriptor(p, 'destination');
+            if (d && d.get) return d.get.call(ctx);
+        }
+        return ctx.destination;
+    }
+
+    function bufferChannels(buf) {
+        const out = [];
+        for (let c = 0; c < buf.numberOfChannels; c++) out.push(buf.getChannelData(c));
+        return out;
+    }
+
+    const FADE = 0.012;   // s — de-click fade on play/pause/seek
+
+    class BackingPlayer extends EventTarget {
+        constructor(ctx, mediaEl) {
+            super();
+            this.ctx = ctx;
+            this.el = mediaEl;          // used only by the native fallback
+            this.engine = 'live';       // requested engine
+            this.active = null;         // engine in use for the loaded audio
+            this.buffer = null;         // decoded source AudioBuffer
+            this.node = null;           // Stretch worklet node
+            this.nodeCfg = null;
+            this.out = ctx.createGain();            // master volume
+            this.out.connect(realDestination(ctx));
+            this.liveGain = ctx.createGain();       // de-click for the worklet
+            this.liveGain.gain.value = 0;
+            this.liveGain.connect(this.out);
+            this._wantRate = 1;         // requested speed
+            this._rate = 1;             // speed the clock runs at (== audible)
+            this._semi = 0;
+            this._paused = true;
+            this._pos = 0;              // seconds at anchor
+            this._anchor = 0;           // ctx time at anchor
+            this.loopA = 0; this.loopB = 0;
+            this.rendered = null;       // { buffer, rate, semi, src }
+            this.src = null;            // { node, gain } for render engine
+            this._renderJob = 0;
+            this._renderTimer = 0;
+            this._tick = 0;
+            this._wavUrl = null;
+            this.onstatus = null;
+            try { this.el.preservesPitch = true; this.el.webkitPreservesPitch = true; } catch (_) {}
+            for (const ev of ['play', 'pause', 'ended', 'seeked', 'timeupdate']) {
+                this.el.addEventListener(ev, () => { if (this.active === 'native') this._emit(ev); });
+            }
+        }
+
+        _emit(type) { this.dispatchEvent(new Event(type)); }
+        _status(msg, kind) { if (this.onstatus) this.onstatus(msg, kind); }
+
+        get hasAudio() { return !!this.buffer; }
+        get duration() { return this.buffer ? this.buffer.duration : NaN; }
+        get paused() { return this.active === 'native' ? this.el.paused : this._paused; }
+        get loopOn() { return this.loopB > this.loopA; }
+        get engineLabel() { return ENGINE_LABEL[this.active || this.engine]; }
+
+        // ── clock ──────────────────────────────────────────────────────
+        _rawPos() {
+            if (this._paused) return this._pos;
+            return this._pos + (this.ctx.currentTime - this._anchor) * this._rate;
+        }
+        _wrap(p) {
+            if (this.loopOn && p >= this.loopB) {
+                const L = this.loopB - this.loopA;
+                p = this.loopA + ((p - this.loopA) % L);
+            }
+            return p;
+        }
+        _reanchor(t) { this._pos = t; this._anchor = this.ctx.currentTime; }
+
+        get currentTime() {
+            if (!this.buffer) return 0;
+            if (this.active === 'native') return this.el.currentTime;
+            return Math.min(this.duration, this._wrap(this._rawPos()));
+        }
+        set currentTime(t) {
+            if (!this.buffer) return;
+            t = Math.max(0, Math.min(this.duration, +t || 0));
+            if (this.active === 'native') { this.el.currentTime = t; return; }
+            this._reanchor(t);
+            if (!this._paused) this._startEngine(true);
+            this._emit('seeked');
+            this._emit('timeupdate');
+        }
+
+        // ── params ─────────────────────────────────────────────────────
+        get playbackRate() { return this._wantRate; }
+        set playbackRate(v) {
+            v = Math.max(0.25, Math.min(2, +v || 1));
+            if (Math.abs(v - this._wantRate) < 1e-4) return;
+            this._wantRate = v;
+            this._applyParams();
+        }
+        get semitones() { return this._semi; }
+        set semitones(v) {
+            v = Math.max(-12, Math.min(12, Math.round(+v || 0)));
+            if (v === this._semi) return;
+            this._semi = v;
+            if (this.active === 'native' && v !== 0) this._status('Pitch shift needs the ⚡HQ/⚡Lite/💾Render engine.', 'err');
+            this._applyParams();
+        }
+        get volume() { return this.out.gain.value; }
+        set volume(v) {
+            v = Math.max(0, Math.min(1, +v));
+            this.out.gain.value = v;
+            try { this.el.volume = v; } catch (_) {}
+        }
+
+        _applyParams() {
+            if (!this.buffer) return;
+            switch (this.active) {
+                case 'native':
+                    this.el.playbackRate = this._wantRate;
+                    break;
+                case 'live': case 'lite':
+                    this._reanchor(this.currentTime);
+                    this._rate = this._wantRate;
+                    // No `input` → the worklet continues seamlessly from
+                    // where it is; only rate/pitch change.
+                    if (!this._paused) this.node.schedule({ rate: this._rate, semitones: this._semi });
+                    break;
+                case 'render':
+                    clearTimeout(this._renderTimer);
+                    this._renderTimer = setTimeout(() => this._rerender(), 400);
+                    break;
+            }
+        }
+
+        setLoop(a, b) {
+            const on = a != null && b != null && b > a + 0.05;
+            const cur = this.currentTime;
+            this.loopA = on ? a : 0;
+            this.loopB = on ? b : 0;
+            if (!this.buffer) return;
+            if (this.active === 'native') { if (on && cur >= b) this.el.currentTime = a; return; }
+            if (on && cur >= b - 0.01) { this.currentTime = a; }
+            else this._reanchor(cur);
+            if (this._paused) return;
+            if (this.active === 'render' && this.src) this._applySrcLoop(this.src.node, this.rendered);
+            else if (this.node && (this.active === 'live' || this.active === 'lite')) {
+                this.node.schedule({ loopStart: this.loopA, loopEnd: this.loopB });
+            }
+        }
+
+        // ── transport ──────────────────────────────────────────────────
+        async play() {
+            if (!this.buffer) return;
+            if (this.ctx.state !== 'running') { try { await this.ctx.resume(); } catch (_) {} }
+            if (this.active === 'native') return this.el.play();
+            if (!this._paused) return;
+            if (this.active === 'render' && !this.rendered) await this._rerender();
+            let t = this.currentTime;
+            if (!this.loopOn && t >= this.duration - 0.05) t = 0;
+            this._reanchor(t);
+            this._paused = false;
+            this._startEngine(false);
+            this._startTick();
+            this._emit('play');
+        }
+
+        pause() {
+            if (!this.buffer) return;
+            if (this.active === 'native') { this.el.pause(); return; }
+            if (this._paused) return;
+            const t = this.currentTime;
+            this._paused = true;
+            this._reanchor(t);
+            this._stopEngine();
+            this._stopTick();
+            this._emit('pause');
+        }
+
+        _startEngine(isSeek) {
+            const now = this.ctx.currentTime;
+            if (this.active === 'render') {
+                this._startSource(this._pos);
+                return;
+            }
+            const g = this.liveGain.gain;
+            g.cancelScheduledValues(now);
+            if (isSeek) {
+                // dip → jump → rise, so a seek never clicks
+                g.setTargetAtTime(0, now, FADE / 3);
+                g.setTargetAtTime(1, now + FADE, FADE / 3);
+            } else {
+                g.setValueAtTime(0, now);
+                g.setTargetAtTime(1, now, FADE / 3);
+            }
+            this.node.schedule({
+                active: true, input: this._pos, rate: this._rate, semitones: this._semi,
+                loopStart: this.loopA, loopEnd: this.loopB,
+            });
+        }
+
+        _stopEngine() {
+            const now = this.ctx.currentTime;
+            if (this.active === 'render') { this._stopSource(); return; }
+            const g = this.liveGain.gain;
+            g.cancelScheduledValues(now);
+            g.setTargetAtTime(0, now, FADE / 3);
+            if (this.node) this.node.schedule({ active: false, outputTime: now + FADE * 4 });
+        }
+
+        _startTick() {
+            this._stopTick();
+            this._tick = setInterval(() => {
+                if (this._paused) return;
+                const raw = this._rawPos();
+                if (this.loopOn) {
+                    if (raw >= this.loopB) this._reanchor(this._wrap(raw));  // keep clock bounded
+                } else if (raw >= this.duration) {
+                    this._paused = true;
+                    this._reanchor(this.duration);
+                    this._stopEngine();
+                    this._stopTick();
+                    this._emit('pause');
+                    this._emit('ended');
+                    return;
+                }
+                this._emit('timeupdate');
+            }, 100);
+        }
+        _stopTick() { clearInterval(this._tick); this._tick = 0; }
+
+        // ── render engine (AudioBufferSourceNode on a pre-stretched buffer) ──
+        _applySrcLoop(src, r) {
+            if (this.loopOn) {
+                src.loop = true;
+                src.loopStart = this.loopA / r.rate;
+                src.loopEnd = this.loopB / r.rate;
+            } else {
+                src.loop = false;
+            }
+        }
+        _startSource(posSec) {
+            const r = this.rendered;
+            if (!r) return;
+            this._stopSource();
+            const now = this.ctx.currentTime;
+            const node = this.ctx.createBufferSource();
+            node.buffer = r.buffer;
+            this._applySrcLoop(node, r);
+            const gain = this.ctx.createGain();
+            gain.gain.setValueAtTime(0, now);
+            gain.gain.setTargetAtTime(1, now, FADE / 3);
+            node.connect(gain); gain.connect(this.out);
+            node.start(now, Math.max(0, posSec / r.rate));
+            this.src = { node, gain };
+        }
+        _stopSource() {
+            const s = this.src;
+            if (!s) return;
+            this.src = null;
+            const now = this.ctx.currentTime;
+            s.gain.gain.cancelScheduledValues(now);
+            s.gain.gain.setTargetAtTime(0, now, FADE / 3);
+            try { s.node.stop(now + FADE * 5); } catch (_) {}
+            setTimeout(() => { try { s.gain.disconnect(); } catch (_) {} }, 200);
+        }
+
+        async _renderBuffer(rate, semi) {
+            const buf = this.buffer;
+            const r = this.rendered;
+            if (r && r.src === buf && r.rate === rate && r.semi === semi) return r;
+            const sr = buf.sampleRate;
+            const len = Math.ceil((buf.duration / rate + 0.3) * sr);
+            const mb = len * 2 * 4 / 1048576;
+            if (mb > 600) throw new Error(`track too long to pre-render at ${Math.round(rate * 100)}% (${Math.round(mb)} MB)`);
+            const Stretch = await loadStretchLib();
+            const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+            const off = new OAC(2, len, sr);
+            const node = await withTimeout(Stretch(off), 15000, 'offline stretch start');
+            await node.configure(Object.assign({}, STRETCH_CFG.live, { splitComputation: false }));
+            node.connect(off.destination);
+            await node.addBuffers(bufferChannels(buf));
+            await node.schedule({ active: true, input: 0, rate, semitones: semi });
+            const out = await off.startRendering();
+            return { buffer: out, rate, semi, src: buf };
+        }
+
+        async _rerender() {
+            if (!this.buffer || this.active !== 'render') return;
+            const rate = this._wantRate, semi = this._semi;
+            const job = ++this._renderJob;
+            const t0 = performance.now();
+            this._status(`Rendering backing track at ${Math.round(rate * 100)}%${semi ? ` (${semi > 0 ? '+' : ''}${semi} st)` : ''}…`);
+            let r;
+            try {
+                r = await this._renderBuffer(rate, semi);
+            } catch (e) {
+                if (job === this._renderJob) this._status('Pre-render failed: ' + e.message, 'err');
+                throw e;
+            }
+            if (job !== this._renderJob || this.active !== 'render') return;  // superseded
+            const pos = this.currentTime;
+            this.rendered = r;
+            this._rate = r.rate;
+            this._reanchor(pos);
+            if (!this._paused) this._startSource(pos);   // crossfades old → new
+            this._status(`Ready at ${Math.round(rate * 100)}% (${((performance.now() - t0) / 1000).toFixed(1)} s render).`, 'ok');
+        }
+
+        // ── lifecycle ──────────────────────────────────────────────────
+        async _ensureNode(cfgName) {
+            if (!this.ctx.audioWorklet) throw new Error('AudioWorklet not supported');
+            if (!this.node) {
+                const Stretch = await withTimeout(loadStretchLib(), 20000, 'stretch library');
+                this.node = await withTimeout(Stretch(this.ctx), 15000, 'stretch start');
+                this.node.connect(this.liveGain);
+            }
+            if (this.nodeCfg !== cfgName) {
+                await this.node.configure(STRETCH_CFG[cfgName]);
+                this.nodeCfg = cfgName;
+            }
+        }
+
+        async _setup() {
+            let eng = this.engine;
+            if (eng === 'render') {
+                this.active = 'render';
+                try {
+                    await this._rerender();
+                } catch (e) {
+                    this.active = null;
+                    this._status('Pre-render unavailable (' + e.message + ') — using ⚡Lite instead.', 'err');
+                    eng = 'lite';
+                }
+            }
+            if (eng === 'live' || eng === 'lite') {
+                try {
+                    await this._ensureNode(eng);
+                    await this.node.dropBuffers();
+                    await this.node.addBuffers(bufferChannels(this.buffer));
+                    this._rate = this._wantRate;
+                } catch (e) {
+                    this._status('HQ stretch unavailable (' + e.message + ') — using basic browser playback.', 'err');
+                    eng = 'native';
+                }
+            }
+            if (eng === 'native') {
+                this._wavUrl = URL.createObjectURL(audioBufferToWavBlob(this.buffer));
+                this.el.src = this._wavUrl;
+                await new Promise((res, rej) => {
+                    this.el.addEventListener('loadedmetadata', res, { once: true });
+                    this.el.addEventListener('error', () => rej(new Error('audio load error')), { once: true });
+                });
+                this.el.playbackRate = this._wantRate;
+            }
+            this.active = eng;
+            if (eng === 'native') this.el.currentTime = this._pos;
+        }
+
+        _teardown() {
+            this._stopTick();
+            clearTimeout(this._renderTimer);
+            this._renderJob++;
+            this._stopSource();
+            this.rendered = null;
+            if (this.node) {
+                try { this.node.schedule({ active: false }); } catch (_) {}
+                try { this.node.dropBuffers(); } catch (_) {}
+            }
+            if (this.active === 'native' || this._wavUrl) {
+                try { this.el.pause(); } catch (_) {}
+                try { this.el.removeAttribute('src'); this.el.load(); } catch (_) {}
+                if (this._wavUrl) { URL.revokeObjectURL(this._wavUrl); this._wavUrl = null; }
+            }
+            this.active = null;
+            this._paused = true;
+        }
+
+        async load(audioBuffer) {
+            this.pause();
+            this._teardown();
+            this.buffer = audioBuffer;
+            this._reanchor(0);
+            await this._setup();
+            this._emit('loadedmetadata');
+            this._emit('timeupdate');
+        }
+
+        unload() {
+            this.pause();
+            this._teardown();
+            this.buffer = null;
+            this._reanchor(0);
+        }
+
+        async setEngine(name) {
+            if (!ENGINE_LABEL[name]) return;
+            this.engine = name;
+            if (!this.buffer || this.active === name) return;
+            const pos = this.currentTime;
+            const wasPlaying = !this.paused;
+            this.pause();
+            this._teardown();
+            this._reanchor(pos);
+            await this._setup();
+            if (wasPlaying) await this.play();
+        }
+    }
 
     // ─────────────────────────────────────────────────────────────────────
     // SURF EFFECT CHAIN (tilt EQ → tremolo → spring reverb)
@@ -2094,21 +2737,33 @@ document.addEventListener("DOMContentLoaded", function() {
             this.disabled = true;
             log("Boot gesture received.");
 
-            externalAudio = document.getElementById('external-audio');
+            const mediaEl = document.getElementById('external-audio');
+            // iOS: Web Audio is silenced by the ring/silent switch unless the
+            // page declares itself a media player (Safari 16.4+).
+            try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
             audioCtx = new (window.AudioContext || window.webkitAudioContext)();
             await audioCtx.resume();
             log("AudioContext: " + audioCtx.state);
 
             const SILENT_WAV = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
-            externalAudio.src = SILENT_WAV;
+            mediaEl.src = SILENT_WAV;
             try {
-                const p = externalAudio.play();
-                externalAudio.pause();
-                externalAudio.currentTime = 0;
+                const p = mediaEl.play();
+                mediaEl.pause();
+                mediaEl.currentTime = 0;
                 if(p !== undefined) {
                     await p.catch(() => {}); 
                 }
             } catch (e) { log("Audio activation skipped: " + e.message); }
+
+            // Backing tracks play through the high-quality stretch engine;
+            // `externalAudio` keeps its <audio>-like API for the rest of the app.
+            externalAudio = new BackingPlayer(audioCtx, mediaEl);
+            try { externalAudio.engine = localStorage.getItem('bt-engine') || 'live'; } catch (_) {}
+            externalAudio.onstatus = (msg, kind) => { setStatus(msg, kind); updateEngineButton(); };
+            wireTrackMode();
+            updateEngineButton();
+            loadStretchLib().catch(e => log('Stretch prefetch: ' + e.message));
 
             api = new alphaTab.AlphaTabApi(document.getElementById('at-element'), {
                 core: { fontDirectory: CDN + 'font/' },
@@ -2214,38 +2869,41 @@ document.addEventListener("DOMContentLoaded", function() {
             const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
             const decoded = await audioCtx.decodeAudioData(copy);
 
-            log("Encoding WAV...");
-            const wavBlob = audioBufferToWavBlob(decoded);
-            if (currentWavUrl) URL.revokeObjectURL(currentWavUrl);
-            currentWavUrl = URL.createObjectURL(wavBlob);
+            externalAudio.playbackRate = currentSpeed;
+            externalAudio.semitones = currentSemi;
+            await externalAudio.load(decoded);
+            syncLoopToEngine();
+            wavePeaks = computePeaks(decoded);
+            waveDirty = true;
+            log(`Backing track ready (${decoded.duration.toFixed(1)} s, engine ${externalAudio.engineLabel}).`);
+            updateEngineButton();
 
-            externalAudio.src = currentWavUrl;
-            await new Promise((res, rej) => {
-                externalAudio.addEventListener('loadedmetadata', res, { once: true });
-                externalAudio.addEventListener('error', () => rej(new Error("audio load error")), { once: true });
-            });
-
-            setPlayerMode('EnabledExternalMedia');
-            ensureExternalHandler();
-
-            externalMode = true;
-            document.getElementById('mode-pill').classList.add('live');
-            document.getElementById('mode-pill').textContent = 'BACKING';
+            if (scoreRef) attachBackingToScore();
             document.getElementById('btn-play').disabled = false;
             document.getElementById('btn-play').textContent = "▶";
             return true;
         } catch (e) {
             log("Backing track load failed: " + e.message);
+            setStatus("Backing track load failed: " + e.message, 'err');
             return false;
         }
+    }
+
+    // Hand the loaded backing track to alphaTab as its external media clock.
+    function attachBackingToScore() {
+        setPlayerMode('EnabledExternalMedia');
+        ensureExternalHandler();
+        externalMode = true;
+        document.getElementById('mode-pill').classList.add('live');
+        document.getElementById('mode-pill').textContent = trackOnly ? 'TRACK' : 'BACKING';
     }
 
     function clearExternalAudio() {
         externalMode = false;
         uploadedMp3Key = null;
-        try { externalAudio.pause(); } catch(e) {}
-        try { externalAudio.removeAttribute('src'); externalAudio.load(); } catch(e) {}
-        if (currentWavUrl) { URL.revokeObjectURL(currentWavUrl); currentWavUrl = null; }
+        try { externalAudio.unload(); } catch(e) {}
+        wavePeaks = null;
+        waveDirty = true;
         setPlayerMode('EnabledAutomatic');
         document.getElementById('mode-pill').classList.remove('live');
         document.getElementById('mode-pill').textContent = 'SYNTH';
@@ -2255,6 +2913,7 @@ document.addEventListener("DOMContentLoaded", function() {
         api.scoreLoaded.on(async (score) => {
             log("Score loaded: " + (score.title || "(untitled)"));
             scoreRef = score;
+            if (trackOnly) exitTrackOnly();
 
             forceCleanElectricGuitar(score);
 
@@ -2281,9 +2940,18 @@ document.addEventListener("DOMContentLoaded", function() {
             const track = score.backingTrack?.rawAudioFile ? { data: score.backingTrack.rawAudioFile } : score.audioTracks?.length ? score.audioTracks[0] : null;
 
             if (!track || !track.data) {
-                clearExternalAudio();
+                if (keepTrackForScore && externalAudio.hasAudio) {
+                    // Audio from track-only mode becomes this score's backing track.
+                    keepTrackForScore = false;
+                    attachBackingToScore();
+                    restoreSync();
+                } else {
+                    keepTrackForScore = false;
+                    clearExternalAudio();
+                }
                 return;
             }
+            keepTrackForScore = false;
 
             await loadExternalAudioBytes(track.data, "embedded audio");
         });
@@ -2303,6 +2971,7 @@ document.addEventListener("DOMContentLoaded", function() {
         });
 
         api.playerPositionChanged.on((e) => {
+            if (trackOnly) return;  // track mode drives the footer itself
             const cur = e.currentTime / 1000, tot = e.endTime / 1000;
             const fmt = (s) => isNaN(s) ? "0:00" : Math.floor(s/60) + ":" + Math.floor(s%60).toString().padStart(2, '0');
             const timeDisp = document.getElementById('time');
@@ -2379,12 +3048,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
         const onTimeUpdate = () => {
             if (!externalMode) return;
-            if (isLoopOn && loopStartMs >= 0 && loopEndMs > loopStartMs) {
-                const curMs = externalAudio.currentTime * 1000;
-                if (curMs >= loopEndMs) {
-                    externalAudio.currentTime = loopStartMs / 1000;
-                }
-            }
+            // A/B looping is done inside the backing player (gapless).
             const out = api?.player?.output;
             if (out && out.updatePosition) {
                 const audioSec = externalAudio.currentTime;
@@ -2407,9 +3071,231 @@ document.addEventListener("DOMContentLoaded", function() {
         externalAudio.addEventListener('pause', () => cancelAnimationFrame(positionTimer));
         externalAudio.addEventListener('ended', () => {
             cancelAnimationFrame(positionTimer);
-            if (externalMode) api.pause();
+            if (externalMode && !trackOnly) api.pause();
         });
     }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // TRACK-ONLY MODE — backing track as a standalone practice tool
+    // ─────────────────────────────────────────────────────────────────────
+    let wavePeaks = null;   // Float32Array [min0,max0,min1,max1,…]
+    let waveDirty = true;
+    let waveDrag = null;
+    let waveRaf = 0;
+    const WAVE_BUCKETS = 4000;
+
+    function computePeaks(buf) {
+        const n = buf.length;
+        const chs = bufferChannels(buf);
+        const peaks = new Float32Array(WAVE_BUCKETS * 2);
+        const per = n / WAVE_BUCKETS;
+        for (let b = 0; b < WAVE_BUCKETS; b++) {
+            const i0 = Math.floor(b * per), i1 = Math.min(n, Math.floor((b + 1) * per));
+            let lo = 0, hi = 0;
+            for (let i = i0; i < i1; i++) {
+                let v = 0;
+                for (let c = 0; c < chs.length; c++) v += chs[c][i];
+                v /= chs.length;
+                if (v < lo) lo = v; else if (v > hi) hi = v;
+            }
+            peaks[b * 2] = lo; peaks[b * 2 + 1] = hi;
+        }
+        // normalise so quiet masters still show a readable shape
+        let m = 1e-6;
+        for (let i = 0; i < peaks.length; i++) m = Math.max(m, Math.abs(peaks[i]));
+        for (let i = 0; i < peaks.length; i++) peaks[i] /= m;
+        return peaks;
+    }
+
+    const fmtTime = (s) => isNaN(s) ? "0:00" : Math.floor(s / 60) + ":" + Math.floor(s % 60).toString().padStart(2, '0');
+
+    function drawWave() {
+        const cv = document.getElementById('wave');
+        if (!cv || !trackOnly) return;
+        const dpr = window.devicePixelRatio || 1;
+        const w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.max(1, Math.round(cv.clientHeight * dpr));
+        if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+        const g = cv.getContext('2d');
+        g.clearRect(0, 0, w, h);
+        const dur = externalAudio?.duration;
+        if (!wavePeaks || !Number.isFinite(dur) || dur <= 0) return;
+        const xOf = (t) => (t / dur) * w;
+        const mid = h / 2;
+
+        // loop region (or drag preview)
+        let a = loopStartMs / 1000, b = loopEndMs / 1000, on = isLoopOn;
+        if (waveDrag?.moved) { a = Math.min(waveDrag.t0, waveDrag.t1); b = Math.max(waveDrag.t0, waveDrag.t1); on = true; }
+        if (a >= 0 && b > a) {
+            g.fillStyle = on ? 'rgba(233,69,96,0.22)' : 'rgba(148,163,184,0.12)';
+            g.fillRect(xOf(a), 0, xOf(b) - xOf(a), h);
+        }
+
+        const cur = externalAudio.currentTime;
+        const px = xOf(cur);
+        for (let x = 0; x < w; x++) {
+            const b0 = Math.floor(x / w * WAVE_BUCKETS), b1 = Math.max(b0 + 1, Math.floor((x + 1) / w * WAVE_BUCKETS));
+            let lo = 0, hi = 0;
+            for (let k = b0; k < b1 && k < WAVE_BUCKETS; k++) {
+                if (wavePeaks[k * 2] < lo) lo = wavePeaks[k * 2];
+                if (wavePeaks[k * 2 + 1] > hi) hi = wavePeaks[k * 2 + 1];
+            }
+            g.fillStyle = x < px ? '#e94560' : '#64748b';
+            const y0 = mid - hi * mid * 0.92, y1 = mid - lo * mid * 0.92;
+            g.fillRect(x, y0, 1, Math.max(1, y1 - y0));
+        }
+
+        // A / B markers + playhead
+        g.fillStyle = '#fbbf24';
+        if (loopStartMs >= 0) g.fillRect(xOf(loopStartMs / 1000) - dpr, 0, 2 * dpr, h);
+        if (loopEndMs >= 0) g.fillRect(xOf(loopEndMs / 1000) - dpr, 0, 2 * dpr, h);
+        g.fillStyle = '#fff';
+        g.fillRect(px - dpr, 0, 2 * dpr, h);
+
+        // footer
+        const timeDisp = document.getElementById('time');
+        if (timeDisp) timeDisp.textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
+        const pfill = document.getElementById('prog-fill');
+        if (pfill) pfill.style.width = (cur / dur * 100) + '%';
+    }
+
+    function waveLoop() {
+        if (!trackOnly) { waveRaf = 0; return; }
+        if (waveDirty || !externalAudio.paused) { waveDirty = false; drawWave(); }
+        waveRaf = requestAnimationFrame(waveLoop);
+    }
+
+    function wireTrackMode() {
+        const cv = document.getElementById('wave');
+        if (cv) {
+            const tOf = (e) => {
+                const r = cv.getBoundingClientRect();
+                const dur = externalAudio?.duration || 0;
+                return Math.max(0, Math.min(dur, (e.clientX - r.left) / r.width * dur));
+            };
+            cv.addEventListener('pointerdown', (e) => {
+                if (!externalAudio?.hasAudio) return;
+                try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+                waveDrag = { x0: e.clientX, t0: tOf(e), t1: tOf(e), moved: false };
+            });
+            cv.addEventListener('pointermove', (e) => {
+                if (!waveDrag) return;
+                if (Math.abs(e.clientX - waveDrag.x0) > 8) waveDrag.moved = true;
+                waveDrag.t1 = tOf(e);
+                waveDirty = true;
+            });
+            const end = (e, cancel) => {
+                if (!waveDrag) return;
+                const d = waveDrag;
+                waveDrag = null;
+                waveDirty = true;
+                if (cancel) return;
+                if (d.moved) {
+                    const a = Math.min(d.t0, d.t1), b = Math.max(d.t0, d.t1);
+                    if (b - a >= 0.25) {
+                        setLoopRegion(a, b, true);
+                        externalAudio.currentTime = a;
+                    }
+                } else {
+                    externalAudio.currentTime = d.t0;
+                }
+            };
+            cv.addEventListener('pointerup', (e) => end(e, false));
+            cv.addEventListener('pointercancel', (e) => end(e, true));
+        }
+        window.addEventListener('resize', () => { waveDirty = true; });
+
+        externalAudio.addEventListener('play', () => {
+            if (!trackOnly) return;
+            document.getElementById('btn-play').textContent = '⏸';
+            acquireWakeLock();
+        });
+        const stopped = () => {
+            if (!trackOnly) return;
+            document.getElementById('btn-play').textContent = '▶';
+            releaseWakeLock();
+            waveDirty = true;
+        };
+        externalAudio.addEventListener('pause', stopped);
+        externalAudio.addEventListener('ended', stopped);
+        externalAudio.addEventListener('seeked', () => { waveDirty = true; });
+    }
+
+    function enterTrackOnly() {
+        if (!externalAudio?.hasAudio) return;
+        // Stop alphaTab-driven playback; track mode drives the player directly.
+        try { if (api?.playerState === 1) api.pause(); } catch (_) {}
+        trackOnly = true;
+        document.body.classList.add('track-only');
+        document.getElementById('btn-track')?.classList.add('on');
+        const pill = document.getElementById('mode-pill');
+        pill.textContent = 'TRACK'; pill.classList.add('live');
+        const btn = document.getElementById('btn-play');
+        btn.disabled = false;
+        btn.textContent = externalAudio.paused ? '▶' : '⏸';
+        if (lastAudioFile) {
+            document.getElementById('song-info').textContent = '🎧 ' + lastAudioFile.name;
+            document.getElementById('tp-title').textContent = lastAudioFile.name.replace(/\.[^.]+$/, '');
+        }
+        waveDirty = true;
+        if (!waveRaf) waveRaf = requestAnimationFrame(waveLoop);
+    }
+
+    function exitTrackOnly() {
+        if (!trackOnly) return;
+        try { externalAudio.pause(); } catch (_) {}
+        trackOnly = false;
+        document.body.classList.remove('track-only');
+        document.getElementById('btn-track')?.classList.remove('on');
+        const pill = document.getElementById('mode-pill');
+        pill.textContent = externalMode ? 'BACKING' : 'SYNTH';
+        pill.classList.toggle('live', externalMode);
+        document.getElementById('btn-play').textContent = '▶';
+        if (scoreFileKey && lastScoreFile) document.getElementById('song-info').textContent = lastScoreFile.name;
+        releaseWakeLock();
+        // #main was display:none — let alphaTab lay out again.
+        if (api?.render && scoreRef) setTimeout(() => api.render(), 0);
+    }
+
+    function toggleTrackOnly() {
+        if (trackOnly) {
+            if (!scoreRef) { setStatus('No score loaded — open one with 📁 to see tab again.'); return; }
+            exitTrackOnly();
+            return;
+        }
+        if (!externalAudio?.hasAudio) {
+            wantTrackOnly = true;
+            document.getElementById('mp3-input').click();
+            return;
+        }
+        enterTrackOnly();
+    }
+    window.toggleTrackOnly = toggleTrackOnly;
+
+    async function toggleTrackPlayback() {
+        const p = externalAudio;
+        if (!p?.hasAudio) return;
+        if (!p.paused) { p.pause(); return; }
+        if (isCountInOn) {
+            const beatMs = 60000 / trackBpm / currentSpeed;
+            for (let i = 0; i < 4; i++) {
+                playClick(i === 0);
+                await new Promise(r => setTimeout(r, beatMs));
+            }
+        }
+        try { await p.play(); } catch (e) { log('play() rejected: ' + e.message); }
+    }
+
+    function trackJump(d) {
+        const p = externalAudio;
+        if (!p?.hasAudio) return;
+        if (d === 'start') {
+            p.currentTime = (isLoopOn && loopStartMs >= 0) ? loopStartMs / 1000 : 0;
+        } else {
+            p.currentTime = p.currentTime + d;
+        }
+        waveDirty = true;
+    }
+    window.trackJump = trackJump;
 
     // ─────────────────────────────────────────────────────────────────────
     // PLAY BUTTON
@@ -2455,19 +3341,22 @@ document.addEventListener("DOMContentLoaded", function() {
             }
 
             clearAlignment();
-            clearExternalAudio();
+            // Coming from track-only mode: keep that audio as the new
+            // score's backing track instead of throwing it away.
+            keepTrackForScore = trackOnly && externalAudio?.hasAudio;
+            if (trackOnly) exitTrackOnly();
+            if (!keepTrackForScore) {
+                clearExternalAudio();
+                loopStartMs = -1; loopEndMs = -1; isLoopOn = false;
+                updateLoopButtons();
+                syncLoopToEngine();
+            } else {
+                externalMode = false;
+            }
             scoreFileKey = file.name + ':' + file.size;
             lastScoreFile = file;
             resetSyncDisplay();
             restoreSync();
-
-            loopStartMs = -1; loopEndMs = -1; isLoopOn = false;
-            const btnA = document.getElementById('btn-loop-a');
-            if(btnA) btnA.classList.remove('on');
-            const btnB = document.getElementById('btn-loop-b');
-            if(btnB) btnB.classList.remove('on');
-            const btnTgl = document.getElementById('btn-loop-toggle');
-            if(btnTgl) btnTgl.classList.remove('on');
 
             const reader = new FileReader();
             reader.onload = (ev) => api.load(ev.target.result);
@@ -2495,25 +3384,28 @@ document.addEventListener("DOMContentLoaded", function() {
                 return;
             }
 
-            if (!scoreFileKey) {
-                log("Load a score first, then attach a backing track.");
-                mp3Input.value = '';
-                return;
-            }
-            log("Reading backing track: " + file.name);
-            const reader = new FileReader();
-            reader.onload = async (ev) => {
-                const bytes = new Uint8Array(ev.target.result);
-                const ok = await loadExternalAudioBytes(bytes, file.name);
-                if (ok) {
-                    uploadedMp3Key = file.name + ':' + file.size;
-                    clearAlignment();  // new audio invalidates any old warp path
-                    resetSyncDisplay();
-                    restoreSync();
-                }
-            };
-            reader.readAsArrayBuffer(file);
+            // No score loaded (or 🎧 pressed) → backing-track-only practice mode.
+            const goTrackOnly = !scoreRef || wantTrackOnly || trackOnly;
+            wantTrackOnly = false;
             mp3Input.value = '';
+            log("Reading backing track: " + file.name);
+            setStatus('Loading ' + file.name + '…');
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            // New song: reset loop before loading so the old region isn't applied.
+            loopStartMs = -1; loopEndMs = -1; isLoopOn = false;
+            updateLoopButtons();
+            const ok = await loadExternalAudioBytes(bytes, file.name);
+            if (!ok) return;
+            uploadedMp3Key = file.name + ':' + file.size;
+            restoreTrackPrefs();
+            document.getElementById('tp-title').textContent = file.name.replace(/\.[^.]+$/, '');
+            if (scoreRef) {
+                clearAlignment();  // new audio invalidates any old warp path
+                resetSyncDisplay();
+                restoreSync();
+            }
+            if (goTrackOnly) enterTrackOnly();
+            setStatus('Backing track loaded: ' + file.name + ' (' + externalAudio.engineLabel + ')', 'ok');
         };
     }
 
