@@ -62,28 +62,31 @@
         #practice-row .sep { color: #475569; font-weight: bold; margin: 0 2px; }
 
         /* Backing-track-only practice mode (no tab / sheet) */
-        #track-panel { display: none; flex: 1 1 0; min-height: 0; flex-direction: column; gap: 12px; padding: 14px; background: var(--bg); overflow-y: auto; }
+        #track-panel { display: none; flex: 1 1 0; min-height: 0; flex-direction: column; gap: 8px; padding: 10px 14px; background: var(--bg); overflow-y: auto; }
         body.track-only #track-panel { display: flex; }
         body.track-only #main,
         body.track-only #key-strip,
         body.track-only #fretboard-wrapper,
         body.track-only #mixer-row,
         body.track-only .score-only { display: none !important; }
-        #tp-title { font-weight: 700; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        #ref-deck { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid #334155; padding-top: 14px; }
-        #ref-title { font-weight: 700; font-size: 0.95rem; }
-        .ref-title-wrap { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        #ref-wave { width: 100%; height: 120px; touch-action: none; border-radius: 8px; background: #111827; cursor: pointer; display: block; }
-        #ref-spd { flex: 1; min-width: 140px; accent-color: var(--accent); }
-        .tp-row .ref-play { background: var(--accent); min-width: 48px; }
-        #wave { width: 100%; height: 150px; touch-action: none; border-radius: 8px; background: #111827; cursor: pointer; display: block; }
-        .tp-hint { font-size: 0.7rem; color: #64748b; margin-top: -6px; }
-        .tp-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-        .tp-row .sbtn { font-size: 0.85rem; padding: 8px 12px; }
-        .tp-lbl { color: #94a3b8; font-size: 0.75rem; font-weight: 700; min-width: 64px; }
-        #spd-range { flex: 1; min-width: 140px; accent-color: var(--accent); }
-        .tp-val { font-family: monospace; font-size: 0.9rem; min-width: 48px; text-align: center; }
-        #tp-bpm { width: 64px; background: #1e293b; color: var(--text); border: 1px solid #334155; border-radius: 4px; padding: 6px; font-size: 0.85rem; }
+        .deck { display: flex; flex-direction: column; gap: 6px; }
+        #ref-deck { border-top: 1px solid #334155; padding-top: 8px; }
+        .deck-head { display: flex; align-items: center; gap: 8px; min-height: 26px; }
+        .deck-tag { color: #94a3b8; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.04em; background: #1e293b; border-radius: 4px; padding: 2px 6px; flex-shrink: 0; }
+        .deck-title { flex: 1; min-width: 0; font-weight: 700; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .deck-head .sbtn { font-size: 0.75rem; padding: 4px 8px; }
+        .wave { width: 100%; height: 120px; touch-action: none; border-radius: 8px; background: #111827; cursor: pointer; display: block; }
+        #track-panel.has-ref .wave { height: 84px; }
+        .tp-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .tp-row .sbtn { font-size: 0.8rem; padding: 6px 10px; }
+        .tp-lbl { color: #94a3b8; font-size: 0.68rem; font-weight: 800; }
+        .tp-sep { color: #475569; margin: 0 2px; }
+        .tp-row input[type=range] { flex: 1; min-width: 120px; accent-color: var(--accent); }
+        .tp-val { font-family: monospace; font-size: 0.85rem; min-width: 44px; text-align: center; }
+        .tp-click { cursor: pointer; border-radius: 4px; padding: 4px 2px; }
+        .tp-click:active { background: #334155; }
+        .tp-row .ref-play { background: var(--accent); min-width: 44px; }
+        #tp-bpm { width: 56px; background: #1e293b; color: var(--text); border: 1px solid #334155; border-radius: 4px; padding: 5px; font-size: 0.8rem; }
         #practice-row select { background: #334155; color: white; border: none; padding: 6px 8px; border-radius: 4px; font-size: 0.7rem; max-width: 110px; }
         #speed-display { font-family: monospace; min-width: 44px; text-align: center; color: var(--accent); font-weight: bold; display: inline-block; }
 
@@ -121,7 +124,7 @@
 <div id="startup-screen" class="overlay">
     <button class="btn" id="btn-initialize" style="padding: 15px 30px; font-size: 1.2rem;">BOOT ENGINE</button>
     <div style="margin-top: 12px; font-size: 0.75rem; opacity: 0.6;">Required by Safari to unlock audio</div>
-    <div id="build-tag" style="margin-top: 6px; font-size: 0.7rem; opacity: 0.45;">build 2026-12-06d · 🎧 track mode</div>
+    <div id="build-tag" style="margin-top: 6px; font-size: 0.7rem; opacity: 0.45;">build 2026-12-06e · 🎧 track mode</div>
 </div>
 
 <div id="app">
@@ -147,56 +150,54 @@
     <div id="key-strip" title="Detected song key + Roman-numeral of the current chord">—</div>
     <div id="main"><div id="at-element"></div></div>
     <div id="track-panel">
-        <div id="tp-title">—</div>
-        <canvas id="wave"></canvas>
-        <div class="tp-hint">Tap to jump · ⏮ returns to where you last tapped</div>
-        <div class="tp-row">
-            <button class="sbtn" onclick="trackJump('start')" title="Back to where you last tapped the waveform (or loop A / song start)">⏮</button>
-            <button class="sbtn" onclick="trackJump(-5)">−5s</button>
-            <button class="sbtn" onclick="trackJump(5)">+5s</button>
-            <button class="sbtn" onclick="clearLoop()" title="Remove A/B loop">✕ loop</button>
+        <div class="deck" id="main-deck">
+            <div class="deck-head">
+                <span class="deck-tag">BACKING</span>
+                <span class="deck-title" id="tp-title">—</span>
+                <button class="sbtn" id="ref-add" onclick="document.getElementById('ref-input').click()" title="Load the original song (with the solo) below, to transcribe it at slow speed">＋ Song / solo track</button>
+            </div>
+            <canvas id="wave" class="wave" title="Tap to jump · ⏮ returns to where you last tapped"></canvas>
+            <div class="tp-row">
+                <button class="sbtn" onclick="trackJump('start')" title="Back to where you last tapped the waveform (or loop A / song start)">⏮</button>
+                <button class="sbtn" onclick="trackJump(-5)">−5s</button>
+                <button class="sbtn" onclick="trackJump(5)">+5s</button>
+                <button class="sbtn" onclick="clearLoop()" title="Remove A/B loop">✕ loop</button>
+                <span class="tp-sep">|</span>
+                <span class="tp-lbl">COUNT-IN</span>
+                <input type="number" id="tp-bpm" min="30" max="300" step="1" value="100" onchange="setTrackBpm(this.value)" title="Song tempo (BPM) for the 📯 count-in" />
+                <span class="tp-lbl">BPM</span>
+            </div>
+            <div class="tp-row">
+                <span class="tp-lbl">SPEED</span>
+                <input type="range" id="spd-range" min="25" max="150" step="1" value="100" oninput="setSpeed(this.value / 100)" />
+                <span class="tp-val" id="spd-val">100%</span>
+                <button class="sbtn" onclick="setSpeed(0.5)">50</button>
+                <button class="sbtn" onclick="setSpeed(0.75)">75</button>
+                <button class="sbtn" onclick="setSpeed(0.9)">90</button>
+                <button class="sbtn" onclick="setSpeed(1)">100</button>
+                <span class="tp-sep">|</span>
+                <span class="tp-lbl">PITCH</span>
+                <button class="sbtn" onclick="adjustPitch(-1)">♭</button>
+                <span class="tp-val tp-click pitch-display" onclick="setPitch(0)" title="Tap to reset pitch">0 st</span>
+                <button class="sbtn" onclick="adjustPitch(1)">♯</button>
+            </div>
         </div>
-        <div class="tp-row">
-            <span class="tp-lbl">SPEED</span>
-            <input type="range" id="spd-range" min="25" max="150" step="1" value="100" oninput="setSpeed(this.value / 100)" />
-            <span class="tp-val" id="spd-val">100%</span>
-        </div>
-        <div class="tp-row">
-            <span class="tp-lbl"></span>
-            <button class="sbtn" onclick="setSpeed(0.5)">50%</button>
-            <button class="sbtn" onclick="setSpeed(0.6)">60%</button>
-            <button class="sbtn" onclick="setSpeed(0.75)">75%</button>
-            <button class="sbtn" onclick="setSpeed(0.9)">90%</button>
-            <button class="sbtn" onclick="setSpeed(1)">100%</button>
-        </div>
-        <div class="tp-row">
-            <span class="tp-lbl">PITCH</span>
-            <button class="sbtn" onclick="adjustPitch(-1)">♭ −1</button>
-            <span class="tp-val pitch-display">0 st</span>
-            <button class="sbtn" onclick="adjustPitch(1)">♯ +1</button>
-            <button class="sbtn" onclick="setPitch(0)">reset</button>
-        </div>
-        <div class="tp-row">
-            <span class="tp-lbl">COUNT-IN</span>
-            <input type="number" id="tp-bpm" min="30" max="300" step="1" value="100" onchange="setTrackBpm(this.value)" title="Song tempo (BPM) for the 📯 count-in" />
-            <span style="font-size:0.75rem;color:#94a3b8;">BPM — toggle with 📯</span>
-        </div>
-
-        <button class="sbtn" id="ref-add" onclick="document.getElementById('ref-input').click()" style="align-self:flex-start;font-size:0.85rem;padding:8px 12px;" title="Load the original song (with the solo) below, to transcribe it at slow speed">＋ Add song / solo track</button>
         <input type="file" id="ref-input" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" style="display:none" />
 
-        <div id="ref-deck" style="display:none">
-            <div class="tp-row" style="justify-content:space-between;">
-                <div class="ref-title-wrap"><span style="color:#94a3b8;font-size:0.75rem;font-weight:700;">SONG / SOLO&nbsp;</span><span id="ref-title">—</span></div>
+        <div class="deck" id="ref-deck" style="display:none">
+            <div class="deck-head">
+                <span class="deck-tag">SONG / SOLO</span>
+                <span class="deck-title" id="ref-title">—</span>
                 <button class="sbtn" onclick="removeRefDeck()" title="Remove the song track">✕</button>
             </div>
-            <canvas id="ref-wave" class="wave"></canvas>
+            <canvas id="ref-wave" class="wave" title="Tap to jump · ⏮ returns to where you last tapped"></canvas>
             <div class="tp-row">
                 <button class="sbtn ref-play" id="ref-play" onclick="refPlayToggle()">▶</button>
-                <span class="tp-val" id="ref-time">0:00 / 0:00</span>
+                <span class="tp-val" id="ref-time" style="min-width:84px;">0:00 / 0:00</span>
                 <button class="sbtn" onclick="refJump('start')" title="Back to where you last tapped (or loop A / start)">⏮</button>
                 <button class="sbtn" onclick="refJump(-2)">−2s</button>
                 <button class="sbtn" onclick="refJump(2)">+2s</button>
+                <span class="tp-sep">|</span>
                 <button class="sbtn" id="ref-a" onclick="refSetA()">A</button>
                 <button class="sbtn" id="ref-b" onclick="refSetB()">B</button>
                 <button class="sbtn" id="ref-loop" onclick="refToggleLoop()" title="Toggle loop">⟲</button>
@@ -204,23 +205,17 @@
             </div>
             <div class="tp-row">
                 <span class="tp-lbl">SPEED</span>
-                <input type="range" id="ref-spd" class="spd" min="25" max="150" step="1" value="100" oninput="refSetSpeed(this.value / 100)" />
+                <input type="range" id="ref-spd" min="25" max="150" step="1" value="100" oninput="refSetSpeed(this.value / 100)" />
                 <span class="tp-val" id="ref-spd-val">100%</span>
-            </div>
-            <div class="tp-row">
-                <span class="tp-lbl"></span>
-                <button class="sbtn" onclick="refSetSpeed(0.5)">50%</button>
-                <button class="sbtn" onclick="refSetSpeed(0.6)">60%</button>
-                <button class="sbtn" onclick="refSetSpeed(0.75)">75%</button>
-                <button class="sbtn" onclick="refSetSpeed(0.9)">90%</button>
-                <button class="sbtn" onclick="refSetSpeed(1)">100%</button>
-            </div>
-            <div class="tp-row">
+                <button class="sbtn" onclick="refSetSpeed(0.5)">50</button>
+                <button class="sbtn" onclick="refSetSpeed(0.75)">75</button>
+                <button class="sbtn" onclick="refSetSpeed(0.9)">90</button>
+                <button class="sbtn" onclick="refSetSpeed(1)">100</button>
+                <span class="tp-sep">|</span>
                 <span class="tp-lbl">PITCH</span>
-                <button class="sbtn" onclick="refAdjustPitch(-1)">♭ −1</button>
-                <span class="tp-val" id="ref-pitch">0 st</span>
-                <button class="sbtn" onclick="refAdjustPitch(1)">♯ +1</button>
-                <button class="sbtn" onclick="refAdjustPitch(0)">reset</button>
+                <button class="sbtn" onclick="refAdjustPitch(-1)">♭</button>
+                <span class="tp-val tp-click" id="ref-pitch" onclick="refAdjustPitch(0)" title="Tap to reset pitch">0 st</span>
+                <button class="sbtn" onclick="refAdjustPitch(1)">♯</button>
             </div>
         </div>
     </div>
@@ -3525,6 +3520,8 @@ document.addEventListener("DOMContentLoaded", function() {
             document.getElementById('ref-title').textContent = refDeck.name;
             document.getElementById('ref-deck').style.display = '';
             document.getElementById('ref-add').style.display = 'none';
+            document.getElementById('track-panel').classList.add('has-ref');
+            waveDirty = true;
             refApply(false);
             setStatus('Song track loaded: ' + file.name + ' (' + p.engineLabel + ')', 'ok');
         } catch (e) {
@@ -3589,6 +3586,8 @@ document.addEventListener("DOMContentLoaded", function() {
         refDeck.peaks = null; refDeck.key = null;
         document.getElementById('ref-deck').style.display = 'none';
         document.getElementById('ref-add').style.display = '';
+        document.getElementById('track-panel').classList.remove('has-ref');
+        waveDirty = true;
     }
     Object.assign(window, { refPlayToggle, refJump, refSetSpeed, refAdjustPitch, refSetA, refSetB,
                             refToggleLoop, refClearLoop, removeRefDeck });
